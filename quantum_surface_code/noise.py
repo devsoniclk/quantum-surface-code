@@ -1,0 +1,58 @@
+"""Pauli noise injection channels for quantum surface code simulation."""
+
+from __future__ import annotations
+
+import numpy as np
+
+from quantum_surface_code.models import PauliOp
+
+
+class PauliNoiseModel:
+    """Stochastic Pauli noise channel generator supporting independent, depolarizing,
+
+    and phenomenological measurement error models.
+    """
+
+    def __init__(
+        self,
+        p_x: float = 0.0,
+        p_y: float = 0.0,
+        p_z: float = 0.0,
+        p_meas: float = 0.0,
+        seed: int | None = None,
+    ) -> None:
+        if not (0.0 <= p_x + p_y + p_z <= 1.0):
+            raise ValueError(f"Sum of Pauli error probabilities must be in [0, 1], got {p_x + p_y + p_z}")
+        if not (0.0 <= p_meas <= 1.0):
+            raise ValueError(f"Measurement error probability must be in [0, 1], got {p_meas}")
+
+        self.p_x = p_x
+        self.p_y = p_y
+        self.p_z = p_z
+        self.p_meas = p_meas
+        self.rng = np.random.default_rng(seed)
+
+    @classmethod
+    def depolarizing(cls, p: float, p_meas: float = 0.0, seed: int | None = None) -> PauliNoiseModel:
+        """Create standard single-parameter depolarizing noise channel where p_x = p_y = p_z = p / 3."""
+        if not (0.0 <= p <= 1.0):
+            raise ValueError(f"Depolarizing probability p must be in [0, 1], got {p}")
+        p_single = p / 3.0
+        return cls(p_x=p_single, p_y=p_single, p_z=p_single, p_meas=p_meas, seed=seed)
+
+    def sample_error(self, num_qubits: int) -> dict[int, PauliOp]:
+        """Sample a physical Pauli error configuration across data qubits."""
+        probs = [1.0 - (self.p_x + self.p_y + self.p_z), self.p_x, self.p_y, self.p_z]
+        samples = self.rng.choice([0, 1, 2, 3], size=num_qubits, p=probs)
+        return {q: PauliOp(int(op_val)) for q, op_val in enumerate(samples) if op_val != 0}
+
+    def inject_measurement_noise(self, syndromes: dict[int, int]) -> dict[int, int]:
+        """Inject readout measurement errors flipping syndrome bits with probability p_meas."""
+        if self.p_meas <= 0.0:
+            return dict(syndromes)
+
+        noisy = dict(syndromes)
+        for stab_id, val in syndromes.items():
+            if self.rng.random() < self.p_meas:
+                noisy[stab_id] = 1 - val
+        return noisy

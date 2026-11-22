@@ -1,0 +1,84 @@
+"""Tests for 2D Rotated Surface Code lattice topology and generator commutation."""
+
+import pytest
+
+from quantum_surface_code.lattice import RotatedSurfaceCodeLattice
+from quantum_surface_code.models import StabilizerType
+
+
+def test_lattice_distance_validation() -> None:
+    with pytest.raises(ValueError):
+        RotatedSurfaceCodeLattice(distance=2)  # Even
+    with pytest.raises(ValueError):
+        RotatedSurfaceCodeLattice(distance=1)  # Too small
+
+    lattice = RotatedSurfaceCodeLattice(distance=3)
+    assert lattice.distance == 3
+    assert lattice.num_data_qubits == 9
+
+
+def test_lattice_qubit_indexing() -> None:
+    lattice = RotatedSurfaceCodeLattice(distance=3)
+    for r in range(3):
+        for c in range(3):
+            q = lattice.coord_to_qubit(r, c)
+            assert lattice.qubit_to_coord(q) == (r, c)
+
+    with pytest.raises(IndexError):
+        lattice.coord_to_qubit(3, 0)
+    with pytest.raises(IndexError):
+        lattice.qubit_to_coord(9)
+
+
+@pytest.mark.parametrize("d", [3, 5])
+def test_stabilizer_counts_and_commutation(d: int) -> None:
+    lattice = RotatedSurfaceCodeLattice(distance=d)
+    expected_total = d * d - 1
+    expected_half = expected_total // 2
+
+    assert len(lattice.stabilizers) == expected_total
+    assert len(lattice.x_stabilizers) == expected_half
+    assert len(lattice.z_stabilizers) == expected_half
+
+    # Verify commutation for all X and Z stabilizers
+    for x_stab in lattice.x_stabilizers:
+        for z_stab in lattice.z_stabilizers:
+            overlap = len(set(x_stab.qubits).intersection(set(z_stab.qubits)))
+            assert overlap in (0, 2), f"X{x_stab.id} and Z{z_stab.id} have non-commuting overlap {overlap}"
+
+
+def test_logical_operators_properties() -> None:
+    lattice = RotatedSurfaceCodeLattice(distance=3)
+    x_log = set(lattice.logical_x_qubits)
+    z_log = set(lattice.logical_z_qubits)
+
+    assert len(x_log) == 3
+    assert len(z_log) == 3
+    assert len(x_log.intersection(z_log)) == 1  # Anti-commutes at (0, 0)
+
+    # Commute with all stabilizers
+    for z_stab in lattice.z_stabilizers:
+        assert len(x_log.intersection(set(z_stab.qubits))) % 2 == 0
+    for x_stab in lattice.x_stabilizers:
+        assert len(z_log.intersection(set(x_stab.qubits))) % 2 == 0
+
+
+def test_dual_graph_and_shortest_paths() -> None:
+    lattice = RotatedSurfaceCodeLattice(distance=3)
+    assert lattice.z_dual_graph.number_of_nodes() == 4
+    assert lattice.x_dual_graph.number_of_nodes() == 4
+
+    z0 = lattice.z_stabilizers[0].id
+    z1 = lattice.z_stabilizers[1].id
+    chain = lattice.get_shortest_qubit_path(z0, z1, StabilizerType.Z)
+    assert len(chain) >= 1
+
+    boundary_chain = lattice.get_boundary_qubit_chain(z0, StabilizerType.Z)
+    assert len(boundary_chain) >= 1
+
+
+def test_render_ascii() -> None:
+    lattice = RotatedSurfaceCodeLattice(distance=3)
+    output = lattice.render_ascii()
+    assert "2D Rotated Surface Code" in output
+    assert "Q00" in output or "Q" in output
