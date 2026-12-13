@@ -78,6 +78,13 @@ cd quantum-surface-code
 uv sync
 ```
 
+To install it as a command instead of working in a checkout:
+
+```bash
+pip install "git+https://github.com/devsoniclk/quantum-surface-code.git"
+qec-decoder --help
+```
+
 ---
 
 ## 4. Quick-Start Example
