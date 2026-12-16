@@ -2,8 +2,10 @@
 
 import pytest
 
+from quantum_surface_code.decoders.base import BaseDecoder
 from quantum_surface_code.decoders.mwpm import MinimumWeightPerfectMatchingDecoder
 from quantum_surface_code.decoders.union_find import UnionFindDecoder
+from quantum_surface_code.models import CorrectionResult, StabilizerType, SyndromePattern
 from quantum_surface_code.simulation import SurfaceCodeMonteCarloSimulator
 
 
@@ -41,3 +43,26 @@ def test_threshold_scan() -> None:
     assert len(results) == 2
     assert results[0].physical_error_rate == 0.002
     assert results[1].physical_error_rate == 0.01
+
+
+_seen_syndromes: list[SyndromePattern] = []
+
+
+class _RecordingDecoder(BaseDecoder):
+    """Decoder that records the syndromes it is given and corrects nothing."""
+
+    def decode(self, syndrome: SyndromePattern) -> CorrectionResult:
+        _seen_syndromes.append(syndrome.model_copy(deep=True))
+        return CorrectionResult(decoder_type="recording")
+
+
+def test_measurement_noise_can_add_defects() -> None:
+    """With no data errors and every readout flipped, every check reports a defect."""
+    _seen_syndromes.clear()
+    sim = SurfaceCodeMonteCarloSimulator(distance=3, decoder_cls=_RecordingDecoder)
+    sim.run_simulation(physical_error_rate=0.0, trials=1, p_meas=1.0, seed=1)
+
+    (syndrome,) = _seen_syndromes
+    stabs = sim.lattice.stabilizers.values()
+    assert syndrome.x_defects == sorted(s.id for s in stabs if s.stab_type == StabilizerType.X)
+    assert syndrome.z_defects == sorted(s.id for s in stabs if s.stab_type == StabilizerType.Z)

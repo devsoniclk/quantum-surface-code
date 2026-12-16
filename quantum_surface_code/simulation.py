@@ -7,7 +7,7 @@ import time
 from quantum_surface_code.decoders.base import BaseDecoder
 from quantum_surface_code.decoders.mwpm import MinimumWeightPerfectMatchingDecoder
 from quantum_surface_code.lattice import RotatedSurfaceCodeLattice
-from quantum_surface_code.models import SimulationResult
+from quantum_surface_code.models import SimulationResult, StabilizerType
 from quantum_surface_code.noise import PauliNoiseModel
 from quantum_surface_code.syndrome import SyndromeMeasurementEngine
 
@@ -52,11 +52,17 @@ class SurfaceCodeMonteCarloSimulator:
 
             if p_meas > 0.0:
                 noisy_raw = noise_model.inject_measurement_noise(syndrome.raw_syndrome)
-                # Reconstruct noisy defect lists
-                x_def = [s_id for s_id in syndrome.x_defects if noisy_raw.get(s_id, 0) == 1]
-                z_def = [s_id for s_id in syndrome.z_defects if noisy_raw.get(s_id, 0) == 1]
-                syndrome.x_defects = x_def
-                syndrome.z_defects = z_def
+                # Rebuild defect lists from every noisy bit, so a readout error can
+                # add a false defect as well as hide a real one.
+                stabilizers = self.lattice.stabilizers
+                syndrome.x_defects = sorted(
+                    s_id for s_id, bit in noisy_raw.items()
+                    if bit == 1 and stabilizers[s_id].stab_type == StabilizerType.X
+                )
+                syndrome.z_defects = sorted(
+                    s_id for s_id, bit in noisy_raw.items()
+                    if bit == 1 and stabilizers[s_id].stab_type == StabilizerType.Z
+                )
                 syndrome.raw_syndrome = noisy_raw
 
             # Decode syndrome defects
