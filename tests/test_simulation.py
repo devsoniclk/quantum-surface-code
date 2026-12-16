@@ -45,23 +45,24 @@ def test_threshold_scan() -> None:
     assert results[1].physical_error_rate == 0.01
 
 
+_seen_syndromes: list[SyndromePattern] = []
+
+
 class _RecordingDecoder(BaseDecoder):
     """Decoder that records the syndromes it is given and corrects nothing."""
 
-    seen: list[SyndromePattern] = []
-
     def decode(self, syndrome: SyndromePattern) -> CorrectionResult:
-        _RecordingDecoder.seen.append(syndrome.model_copy(deep=True))
+        _seen_syndromes.append(syndrome.model_copy(deep=True))
         return CorrectionResult(decoder_type="recording")
 
 
 def test_measurement_noise_can_add_defects() -> None:
     """With no data errors and every readout flipped, every check reports a defect."""
-    _RecordingDecoder.seen = []
+    _seen_syndromes.clear()
     sim = SurfaceCodeMonteCarloSimulator(distance=3, decoder_cls=_RecordingDecoder)
     sim.run_simulation(physical_error_rate=0.0, trials=1, p_meas=1.0, seed=1)
 
-    (syndrome,) = _RecordingDecoder.seen
+    (syndrome,) = _seen_syndromes
     stabs = sim.lattice.stabilizers.values()
     assert syndrome.x_defects == sorted(s.id for s in stabs if s.stab_type == StabilizerType.X)
     assert syndrome.z_defects == sorted(s.id for s in stabs if s.stab_type == StabilizerType.Z)
