@@ -6,6 +6,7 @@ import json
 import sys
 from typing import Any
 
+from quantum_surface_code.decoders.base import BaseDecoder
 from quantum_surface_code.decoders.mwpm import MinimumWeightPerfectMatchingDecoder
 from quantum_surface_code.decoders.union_find import UnionFindDecoder
 from quantum_surface_code.lattice import RotatedSurfaceCodeLattice
@@ -13,6 +14,23 @@ from quantum_surface_code.models import PauliOp, SyndromePattern
 from quantum_surface_code.noise import PauliNoiseModel
 from quantum_surface_code.simulation import SurfaceCodeMonteCarloSimulator
 from quantum_surface_code.syndrome import SyndromeMeasurementEngine
+
+_DECODERS: dict[str, type[BaseDecoder]] = {
+    "mwpm": MinimumWeightPerfectMatchingDecoder,
+    "unionfind": UnionFindDecoder,
+    "uf": UnionFindDecoder,
+}
+
+
+def _decoder_cls(decoder_type: str) -> type[BaseDecoder]:
+    """Map a decoder name to its class, rejecting names it doesn't know."""
+    key = decoder_type.lower().replace("_", "").replace("-", "")
+    try:
+        return _DECODERS[key]
+    except KeyError:
+        raise ValueError(
+            f"Unknown decoder_type {decoder_type!r}; use 'MWPM' or 'UnionFind'"
+        ) from None
 
 
 def qec_init_lattice(distance: int = 3) -> dict[str, Any]:
@@ -81,11 +99,7 @@ def qec_decode_syndrome(
         z_defects=z_defects or [],
     )
 
-    decoder = (
-        UnionFindDecoder(lattice)
-        if decoder_type.lower() == "unionfind"
-        else MinimumWeightPerfectMatchingDecoder(lattice)
-    )
+    decoder = _decoder_cls(decoder_type)(lattice)
 
     result = decoder.decode(syndrome)
     return {
@@ -105,11 +119,7 @@ def qec_run_simulation(
     seed: int | None = None,
 ) -> dict[str, Any]:
     """Execute a Monte Carlo simulation measuring logical error suppression."""
-    decoder_cls = (
-        UnionFindDecoder
-        if decoder_type.lower() == "unionfind"
-        else MinimumWeightPerfectMatchingDecoder
-    )
+    decoder_cls = _decoder_cls(decoder_type)
     sim = SurfaceCodeMonteCarloSimulator(distance=distance, decoder_cls=decoder_cls)
     res = sim.run_simulation(physical_error_rate=physical_error_rate, trials=trials, seed=seed)
     return {
@@ -138,11 +148,12 @@ def run_server() -> None:
     for line in sys.stdin:
         if not line.strip():
             continue
+        req_id = None
         try:
             req = json.loads(line)
+            req_id = req.get("id")
             method = req.get("method")
             params = req.get("params", {})
-            req_id = req.get("id")
 
             if method == "tools/list":
                 tools_list = [
@@ -166,7 +177,7 @@ def run_server() -> None:
             err_resp = {
                 "jsonrpc": "2.0",
                 "error": {"code": -32000, "message": str(err)},
-                "id": None,
+                "id": req_id,
             }
             sys.stdout.write(json.dumps(err_resp) + "\n")
             sys.stdout.flush()
