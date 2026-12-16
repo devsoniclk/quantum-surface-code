@@ -4,6 +4,8 @@ import io
 import json
 from unittest.mock import patch
 
+import pytest
+
 from quantum_surface_code.mcp_server import (
     qec_decode_syndrome,
     qec_init_lattice,
@@ -96,3 +98,34 @@ def test_mcp_stdio_dispatch() -> None:
     assert "tools" in lines[1]["result"]
     assert lines[2]["id"] == 3
     assert "error" in lines[2]
+
+
+def test_mcp_decoder_names() -> None:
+    meas = qec_measure_syndrome(distance=3, errors={"4": "X"})
+    for name in ("UnionFind", "union_find", "union-find", "uf"):
+        decoded = qec_decode_syndrome(
+            distance=3, x_defects=meas["x_defects"], z_defects=meas["z_defects"], decoder_type=name
+        )
+        assert decoded["decoder_type"] != "MWPM", name
+
+
+def test_mcp_unknown_decoder_is_rejected() -> None:
+    with pytest.raises(ValueError, match="Unknown decoder_type"):
+        qec_decode_syndrome(distance=3, decoder_type="blossomv")
+    with pytest.raises(ValueError, match="Unknown decoder_type"):
+        qec_run_simulation(distance=3, trials=1, decoder_type="blossomv")
+
+
+def test_mcp_tool_error_keeps_request_id() -> None:
+    req = {
+        "jsonrpc": "2.0",
+        "method": "qec_decode_syndrome",
+        "params": {"decoder_type": "blossomv"},
+        "id": 7,
+    }
+    stdout_mock = io.StringIO()
+    with patch("sys.stdin", io.StringIO(json.dumps(req) + "\n")), patch("sys.stdout", stdout_mock):
+        run_server()
+    resp = json.loads(stdout_mock.getvalue())
+    assert resp["id"] == 7
+    assert "Unknown decoder_type" in resp["error"]["message"]
