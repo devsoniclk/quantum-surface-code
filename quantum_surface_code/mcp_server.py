@@ -15,8 +15,6 @@ from quantum_surface_code.noise import PauliNoiseModel
 from quantum_surface_code.simulation import SurfaceCodeMonteCarloSimulator
 from quantum_surface_code.syndrome import SyndromeMeasurementEngine
 
-
-
 _DECODERS: dict[str, type[BaseDecoder]] = {
     "mwpm": MinimumWeightPerfectMatchingDecoder,
     "unionfind": UnionFindDecoder,
