@@ -172,8 +172,9 @@ def benchmark(trials: int) -> None:
 
 @main.command()
 def serve() -> None:
-    """Launch FastMCP stdio server for autonomous AI agents."""
-    console.print("[green]Starting FastMCP Quantum Surface Code Server on stdio...[/green]")
+    """Launch the MCP stdio server for autonomous AI agents."""
+    # stdout carries the JSON-RPC stream, so the banner goes to stderr.
+    Console(stderr=True).print("[green]Starting MCP Quantum Surface Code Server on stdio...[/green]")
     run_server()
 
 

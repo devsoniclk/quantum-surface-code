@@ -16,7 +16,7 @@ Fault-tolerant quantum computing relies on Quantum Error Correction (QEC) to pro
 However, practical QEC decoding faces critical challenges:
 1. **Real-Time Latency Budgets**: Superconducting qubit measurement cycles operate on microsecond scales (~200–1000 ns). High-complexity classical matching decoders can introduce decoding backlog.
 2. **Dual-Model Trade-offs**: Graph-based Blossom Minimum-Weight Perfect Matching (MWPM) achieves near-optimal error suppression thresholds but scales cubically $O(V^3)$. Linear-time cluster peeling decoders (Union-Find) operate in $O(V \alpha(V))$ but require careful boundary collision tracking.
-3. **Agentic Tooling Absence**: Autonomous quantum compilation engines and AI co-design agents lack zero-dependency, standardized FastMCP interfaces for real-time syndrome inspection, Pauli noise sampling, and threshold benchmarking.
+3. **Agentic Tooling Absence**: Autonomous quantum compilation engines and AI co-design agents lack zero-dependency, standardized MCP interfaces for real-time syndrome inspection, Pauli noise sampling, and threshold benchmarking.
 
 `quantum-surface-code` is a standalone, production-ready Python QEC engine implementing scalable 2D rotated surface code topologies, stabilizer syndrome extraction, dual decoders (Edmonds Blossom MWPM and Delfosse-Nickerson Union-Find), and Monte Carlo threshold simulators.
 
@@ -63,8 +63,8 @@ flowchart TD
    - Implements Delfosse & Nickerson (2021) cluster growth with Disjoint Set Union (DSU).
    - Performs spanning forest tree peeling to eliminate syndrome defects in almost linear time.
 
-4. **FastMCP Server for AI Agents (`mcp_server.py`)**:
-   - Exposes standardized JSON-RPC 2.0 stdio tools (`qec_init_lattice`, `qec_inject_noise`, `qec_measure_syndrome`, `qec_decode_syndrome`, `qec_run_simulation`).
+4. **MCP Server for AI Agents (`mcp_server.py`)**:
+   - A dependency-free Model Context Protocol stdio server (initialize, tools/list with input schemas, tools/call) exposing tools (`qec_init_lattice`, `qec_inject_noise`, `qec_measure_syndrome`, `qec_decode_syndrome`, `qec_run_simulation`).
 
 ---
 
@@ -144,9 +144,9 @@ qec-decoder benchmark --trials 50
 
 ---
 
-## 6. FastMCP Tool Definitions
+## 6. MCP Tool Definitions
 
-When integrated into autonomous agent environments (such as OpenBot or Claude Code), the package runs as a stdio server via `qec-decoder serve`:
+When integrated into autonomous agent environments (such as OpenBot or Claude Code), the package runs as an MCP stdio server via `qec-decoder serve`. Register that command with your MCP client; it answers the `initialize` handshake, lists each tool with a JSON input schema, and returns `tools/call` results as text plus `structuredContent`:
 
 | Tool | Parameters | Description |
 | :--- | :--- | :--- |
@@ -165,7 +165,7 @@ When integrated into autonomous agent environments (such as OpenBot or Claude Co
 | **2D Rotated Planar Surface Code** | ✓ | — (General hypergraph) | Partial |
 | **Blossom MWPM Decoder** | ✓ | ✓ | — |
 | **Linear-Time Union-Find Decoder** | ✓ | — | — |
-| **Built-in FastMCP Agent Server** | ✓ | — | — |
+| **Built-in MCP Agent Server** | ✓ | — | — |
 | **Interactive Terminal CLI & Visualizer** | ✓ | — | — |
 | **Pure Python / Zero C++ Compilation** | ✓ | — | ✓ |
 | **Automated Test Coverage** | ✓ (92%) | ✓ | — |

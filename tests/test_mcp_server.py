@@ -1,4 +1,4 @@
-"""Tests for FastMCP QEC server tools and stdio dispatch."""
+"""Tests for the MCP QEC server tools and stdio dispatch."""
 
 import io
 import json
@@ -129,3 +129,92 @@ def test_mcp_tool_error_keeps_request_id() -> None:
     resp = json.loads(stdout_mock.getvalue())
     assert resp["id"] == 7
     assert "Unknown decoder_type" in resp["error"]["message"]
+
+
+def _run(*messages: object) -> list[dict]:
+    data = "".join(json.dumps(m) + "\n" for m in messages)
+    stdout_mock = io.StringIO()
+    with patch("sys.stdin", io.StringIO(data)), patch("sys.stdout", stdout_mock):
+        run_server()
+    return [json.loads(line) for line in stdout_mock.getvalue().splitlines() if line.strip()]
+
+
+def test_mcp_handshake_and_tools_call() -> None:
+    init = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {}},
+    }
+    initialized = {"jsonrpc": "2.0", "method": "notifications/initialized"}
+    listing = {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}
+    call = {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "tools/call",
+        "params": {"name": "qec_init_lattice", "arguments": {"distance": 3}},
+    }
+    responses = _run(init, initialized, listing, call)
+
+    # The notification gets no response.
+    assert [r["id"] for r in responses] == [1, 2, 3]
+    assert responses[0]["result"]["protocolVersion"] == "2025-06-18"
+    assert "tools" in responses[0]["result"]["capabilities"]
+
+    tools = {t["name"]: t for t in responses[1]["result"]["tools"]}
+    schema = tools["qec_decode_syndrome"]["inputSchema"]
+    assert schema["type"] == "object"
+    assert schema["properties"]["x_defects"]["items"] == {"type": "integer"}
+    assert schema["properties"]["decoder_type"]["default"] == "MWPM"
+
+    result = responses[2]["result"]
+    assert result["isError"] is False
+    assert result["structuredContent"]["num_data_qubits"] == 9
+    assert json.loads(result["content"][0]["text"])["distance"] == 3
+
+
+def test_mcp_tools_call_errors() -> None:
+    bad_decoder = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {"name": "qec_decode_syndrome", "arguments": {"decoder_type": "blossomv"}},
+    }
+    unknown_tool = {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "x"}}
+    responses = _run(bad_decoder, unknown_tool)
+    assert responses[0]["result"]["isError"] is True
+    assert "Unknown decoder_type" in responses[0]["result"]["content"][0]["text"]
+    assert responses[1]["error"]["code"] == -32602
+
+
+def test_mcp_unknown_protocol_version_gets_server_version() -> None:
+    init = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {"protocolVersion": "1999"},
+    }
+    assert _run(init)[0]["result"]["protocolVersion"] == "2025-06-18"
+
+
+def test_mcp_parse_error_and_notifications() -> None:
+    stdout_mock = io.StringIO()
+    data = "not json\n" + json.dumps({"jsonrpc": "2.0", "method": "qec_init_lattice"}) + "\n"
+    with patch("sys.stdin", io.StringIO(data)), patch("sys.stdout", stdout_mock):
+        run_server()
+    lines = [json.loads(x) for x in stdout_mock.getvalue().splitlines() if x.strip()]
+    assert len(lines) == 1
+    assert lines[0]["error"]["code"] == -32700
+
+
+def test_serve_keeps_stdout_for_json_rpc() -> None:
+    from click.testing import CliRunner
+
+    from quantum_surface_code.cli import main
+
+    req = {"jsonrpc": "2.0", "id": 1, "method": "ping"}
+    result = CliRunner().invoke(main, ["serve"], input=json.dumps(req) + "\n")
+    assert result.exit_code == 0
+    assert [json.loads(x) for x in result.stdout.splitlines()] == [
+        {"jsonrpc": "2.0", "result": {}, "id": 1}
+    ]
