@@ -5,3 +5,5 @@ __pycache__/
 .coverage
 .ruff_cache/
 .DS_Store
+# Packaging metadata
+*.egg-info/
