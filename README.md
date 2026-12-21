@@ -172,6 +172,36 @@ When integrated into autonomous agent environments (such as OpenBot or Claude Co
 
 ---
 
-## 8. License
+## 8. Running the tests
+
+CI installs with `uv sync` and runs `uv run pytest`. That is the only setup in
+which the coverage flags in `pyproject.toml` resolve, because `addopts` asks for
+`pytest-cov` on every run:
+
+```bash
+uv sync
+uv run pytest        # 48 tests, with the coverage report
+```
+
+Without uv, install the dev extras yourself:
+
+```bash
+python -m venv .venv && . .venv/bin/activate
+pip install -e . pytest pytest-cov
+pytest
+```
+
+`pip install -e .` alone installs enough to *use* the package, not to run the
+suite: `pytest` then stops with `unrecognized arguments:
+--cov=quantum_surface_code --cov-report=term-missing`. If you do not want the
+coverage measurement, override `addopts` instead of installing pytest-cov:
+
+```bash
+pytest -o addopts=""
+```
+
+---
+
+## 9. License
 
 MIT License. Copyright (c) 2026 Lakshitha Dananjaya.
