@@ -3,7 +3,8 @@
 import pytest
 
 from quantum_surface_code.lattice import RotatedSurfaceCodeLattice
-from quantum_surface_code.models import StabilizerType
+from quantum_surface_code.models import PauliOp, StabilizerType
+from quantum_surface_code.syndrome import SyndromeMeasurementEngine
 
 
 def test_lattice_distance_validation() -> None:
@@ -82,3 +83,15 @@ def test_render_ascii() -> None:
     output = lattice.render_ascii()
     assert "2D Rotated Surface Code" in output
     assert "Q00" in output or "Q" in output
+
+
+@pytest.mark.parametrize("d", [3, 5, 7])
+def test_boundary_chain_flips_only_its_own_stabilizer(d: int) -> None:
+    """A defect matched to the boundary must leave every other check untouched."""
+    lattice = RotatedSurfaceCodeLattice(distance=d)
+    engine = SyndromeMeasurementEngine(lattice)
+    for stab in lattice.stabilizers.values():
+        chain = lattice.get_boundary_qubit_chain(stab.id, stab.stab_type)
+        op = PauliOp.X if stab.stab_type == StabilizerType.Z else PauliOp.Z
+        syndrome = engine.measure({q: op for q in chain})
+        assert syndrome.x_defects + syndrome.z_defects == [stab.id], (stab.id, chain)
