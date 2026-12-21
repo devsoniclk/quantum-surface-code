@@ -18,6 +18,17 @@ from quantum_surface_code.syndrome import SyndromeMeasurementEngine
 console = Console()
 
 
+def _validate_distance(ctx: click.Context, param: click.Parameter, value: int) -> int:
+    """Reject distances the lattice cannot build with a usage error instead of a traceback."""
+    if value < 3 or value % 2 == 0:
+        raise click.BadParameter(f"code distance must be an odd integer >= 3, got {value}")
+    return value
+
+
+_ERROR_RATE = click.FloatRange(0.0, 1.0)
+_TRIALS = click.IntRange(min=1)
+
+
 @click.group()
 @click.version_option(version="0.1.0", prog_name="quantum-surface-code")
 def main() -> None:
@@ -25,7 +36,7 @@ def main() -> None:
 
 
 @main.command()
-@click.option("--distance", "-d", default=3, help="Code distance d (odd integer >= 3)")
+@click.option("--distance", "-d", default=3, callback=_validate_distance, help="Code distance d (odd integer >= 3)")
 def status(distance: int) -> None:
     """Display rotated surface code topology and lattice structure."""
     lattice = RotatedSurfaceCodeLattice(distance=distance)
@@ -47,8 +58,8 @@ def status(distance: int) -> None:
 
 
 @main.command()
-@click.option("--distance", "-d", default=3, help="Code distance d")
-@click.option("--error-rate", "-p", default=0.01, help="Physical depolarizing error rate")
+@click.option("--distance", "-d", default=3, callback=_validate_distance, help="Code distance d")
+@click.option("--error-rate", "-p", default=0.01, type=_ERROR_RATE, help="Physical depolarizing error rate")
 @click.option("--seed", "-s", default=None, type=int, help="Random seed")
 def syndrome(distance: int, error_rate: float, seed: int | None) -> None:
     """Inject stochastic Pauli errors and measure stabilizer syndromes."""
@@ -77,8 +88,8 @@ def syndrome(distance: int, error_rate: float, seed: int | None) -> None:
 
 
 @main.command()
-@click.option("--distance", "-d", default=3, help="Code distance d")
-@click.option("--error-rate", "-p", default=0.02, help="Physical depolarizing error rate")
+@click.option("--distance", "-d", default=3, callback=_validate_distance, help="Code distance d")
+@click.option("--error-rate", "-p", default=0.02, type=_ERROR_RATE, help="Physical depolarizing error rate")
 @click.option("--decoder", "-m", type=click.Choice(["mwpm", "uf"]), default="mwpm", help="Decoder algorithm")
 @click.option("--seed", "-s", default=None, type=int, help="Random seed")
 def decode(distance: int, error_rate: float, decoder: str, seed: int | None) -> None:
@@ -118,9 +129,9 @@ def decode(distance: int, error_rate: float, decoder: str, seed: int | None) -> 
 
 
 @main.command()
-@click.option("--distance", "-d", default=3, help="Code distance d")
-@click.option("--error-rate", "-p", default=0.01, help="Physical depolarizing error rate")
-@click.option("--trials", "-n", default=100, help="Number of Monte Carlo trials")
+@click.option("--distance", "-d", default=3, callback=_validate_distance, help="Code distance d")
+@click.option("--error-rate", "-p", default=0.01, type=_ERROR_RATE, help="Physical depolarizing error rate")
+@click.option("--trials", "-n", default=100, type=_TRIALS, help="Number of Monte Carlo trials")
 @click.option("--decoder", "-m", type=click.Choice(["mwpm", "uf"]), default="mwpm", help="Decoder algorithm")
 @click.option("--seed", "-s", default=42, type=int, help="RNG seed")
 def simulate(distance: int, error_rate: float, trials: int, decoder: str, seed: int) -> None:
@@ -147,7 +158,7 @@ def simulate(distance: int, error_rate: float, trials: int, decoder: str, seed: 
 
 
 @main.command()
-@click.option("--trials", "-n", default=50, help="Trials per point")
+@click.option("--trials", "-n", default=50, type=_TRIALS, help="Trials per point")
 def benchmark(trials: int) -> None:
     """Benchmark MWPM vs Union-Find decoders across code distances."""
     table = Table(title=f"Decoder Benchmark (p=0.01, {trials} trials/point)")

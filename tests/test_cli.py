@@ -1,5 +1,6 @@
 """Tests for Click command-line interface."""
 
+import pytest
 from click.testing import CliRunner
 
 from quantum_surface_code.cli import main
@@ -51,3 +52,21 @@ def test_cli_benchmark() -> None:
     result = runner.invoke(main, ["benchmark", "-n", "5"])
     assert result.exit_code == 0
     assert "Decoder Benchmark" in result.output
+
+
+@pytest.mark.parametrize(
+    ("args", "option"),
+    [
+        (["status", "-d", "4"], "--distance"),
+        (["decode", "-d", "1"], "--distance"),
+        (["syndrome", "-p", "-0.1"], "--error-rate"),
+        (["decode", "-p", "1.5"], "--error-rate"),
+        (["simulate", "-n", "0"], "--trials"),
+        (["benchmark", "-n", "0"], "--trials"),
+    ],
+)
+def test_cli_rejects_invalid_options_with_usage_error(args: list[str], option: str) -> None:
+    result = CliRunner().invoke(main, args)
+    assert result.exit_code == 2
+    assert f"Invalid value for '{option}'" in result.output
+    assert not isinstance(result.exception, ValueError)
