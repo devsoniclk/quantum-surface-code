@@ -7,7 +7,11 @@ import time
 import networkx as nx
 
 from quantum_surface_code.decoders.base import BaseDecoder
+from quantum_surface_code.lattice import RotatedSurfaceCodeLattice
 from quantum_surface_code.models import CorrectionResult, StabilizerType, SyndromePattern
+
+# Virtual node standing for the open code boundary in the decoding graph.
+BOUNDARY = -1
 
 
 class UnionFindDecoder(BaseDecoder):
@@ -15,7 +19,19 @@ class UnionFindDecoder(BaseDecoder):
 
     Grows clusters around syndrome defects, merges colliding clusters via Disjoint Set Union,
     and applies tree peeling on cluster spanning forests to find minimum correction operators.
+
+    The decoding graph for each check type has one node per stabilizer plus a virtual
+    boundary node. Every data qubit is an edge: between the two stabilizers it touches,
+    or between its only stabilizer and the boundary. Clusters grow by half edges and
+    become neutral once they hold an even number of defects or reach the boundary.
     """
+
+    def __init__(self, lattice: RotatedSurfaceCodeLattice) -> None:
+        super().__init__(lattice)
+        self._graphs: dict[StabilizerType, nx.Graph] = {
+            StabilizerType.Z: self._build_decoding_graph(StabilizerType.Z),
+            StabilizerType.X: self._build_decoding_graph(StabilizerType.X),
+        }
 
     def decode(self, syndrome: SyndromePattern) -> CorrectionResult:
         start_time = time.perf_counter()
@@ -35,147 +51,113 @@ class UnionFindDecoder(BaseDecoder):
             execution_time_ms=elapsed_ms,
         )
 
+    def _build_decoding_graph(self, stab_type: StabilizerType) -> nx.Graph:
+        """Build the stabilizer graph for one check type, with each edge labelled by its qubit."""
+        stabilizers = (
+            self.lattice.z_stabilizers if stab_type == StabilizerType.Z else self.lattice.x_stabilizers
+        )
+        owners: dict[int, list[int]] = {}
+        for stab in stabilizers:
+            for q in stab.qubits:
+                owners.setdefault(q, []).append(stab.id)
+
+        graph = nx.Graph()
+        graph.add_node(BOUNDARY)
+        graph.add_nodes_from(stab.id for stab in stabilizers)
+        for q in sorted(owners):
+            ids = owners[q]
+            u, v = (ids[0], ids[1]) if len(ids) == 2 else (ids[0], BOUNDARY)
+            if not graph.has_edge(u, v):
+                graph.add_edge(u, v, qubit=q)
+        return graph
+
     def _decode_defect_set(self, defects: list[int], stab_type: StabilizerType) -> set[int]:
         """Cluster growth and peeling algorithm for a set of defects."""
         if not defects:
             return set()
 
-        dual_graph = self.lattice.z_dual_graph if stab_type == StabilizerType.Z else self.lattice.x_dual_graph
+        graph = self._graphs[stab_type]
         defect_set = set(defects)
 
-        # Disjoint Set Union (DSU) structures
-        parent: dict[int, int] = {d: d for d in defects}
-        cluster_nodes: dict[int, set[int]] = {d: {d} for d in defects}
-        cluster_boundary: dict[int, bool] = {d: self.lattice.stabilizers[d].is_boundary for d in defects}
-        cluster_edges: dict[int, set[tuple[int, int]]] = {d: set() for d in defects}
+        # Disjoint Set Union (DSU) over decoding graph nodes
+        parent: dict[int, int] = {}
+        members: dict[int, set[int]] = {}
+        odd: dict[int, bool] = {}
+
+        def add(node: int) -> None:
+            if node not in parent:
+                parent[node] = node
+                members[node] = {node}
+                odd[node] = node in defect_set
 
         def find(i: int) -> int:
-            path = []
-            while parent[i] != i:
-                path.append(i)
-                i = parent[i]
-            for node in path:
-                parent[node] = i
-            return i
+            root = i
+            while parent[root] != root:
+                root = parent[root]
+            while parent[i] != root:
+                parent[i], i = root, parent[i]
+            return root
 
-        def union(i: int, j: int, edge: tuple[int, int]) -> int:
+        def union(i: int, j: int) -> None:
+            add(i)
+            add(j)
             root_i, root_j = find(i), find(j)
             if root_i == root_j:
-                cluster_edges[root_i].add(edge)
-                return root_i
-            # Merge smaller into larger
-            if len(cluster_nodes[root_i]) < len(cluster_nodes[root_j]):
+                return
+            if len(members[root_i]) < len(members[root_j]):
                 root_i, root_j = root_j, root_i
             parent[root_j] = root_i
-            cluster_nodes[root_i].update(cluster_nodes[root_j])
-            cluster_edges[root_i].update(cluster_edges[root_j])
-            cluster_edges[root_i].add(edge)
-            cluster_boundary[root_i] = cluster_boundary[root_i] or cluster_boundary[root_j]
-            del cluster_nodes[root_j]
-            del cluster_boundary[root_j]
-            del cluster_edges[root_j]
-            return root_i
+            members[root_i] |= members.pop(root_j)
+            odd[root_i] = odd[root_i] != odd.pop(root_j)
 
-        # 1. Cluster Growth Phase
-        max_iterations = self.lattice.distance * 3
-        iteration = 0
+        for d in defects:
+            add(d)
 
-        while iteration < max_iterations:
-            active_roots = [
-                root for root in list(cluster_nodes.keys())
-                if (len(cluster_nodes[root].intersection(defect_set)) % 2 == 1) and not cluster_boundary[root]
-            ]
-            if not active_roots:
+        # 1. Cluster Growth Phase: every active cluster grows each frontier edge by half.
+        support: dict[tuple[int, int], int] = {}
+        grown: list[tuple[int, int]] = []
+        while True:
+            active = [r for r in members if odd[r] and BOUNDARY not in members[r]]
+            if not active:
                 break
 
-            for r_node in active_roots:
-                if r_node not in cluster_nodes:
-                    continue
-                root = find(r_node)
-                if root not in cluster_nodes:
-                    continue
-                if (len(cluster_nodes[root].intersection(defect_set)) % 2 == 0) or cluster_boundary[root]:
-                    continue
-
-                current_nodes = list(cluster_nodes[root])
-                for u in current_nodes:
-                    for v in dual_graph.neighbors(u):
+            increments: dict[tuple[int, int], int] = {}
+            for root in active:
+                for u in members[root]:
+                    for v in graph.neighbors(u):
                         edge = (min(u, v), max(u, v))
-                        root = find(root)
-                        if root not in cluster_nodes:
-                            break
-                        if v not in cluster_nodes[root]:
-                            if v not in parent:
-                                parent[v] = v
-                                cluster_nodes[root].add(v)
-                                cluster_edges[root].add(edge)
-                                if self.lattice.stabilizers[v].is_boundary:
-                                    cluster_boundary[root] = True
-                            else:
-                                root = union(root, v, edge)
-            iteration += 1
+                        if support.get(edge, 0) < 2:
+                            increments[edge] = increments.get(edge, 0) + 1
+            if not increments:
+                break
 
-        # 2. Peeling Phase
+            for edge, inc in increments.items():
+                support[edge] = min(2, support.get(edge, 0) + inc)
+                if support[edge] == 2:
+                    grown.append(edge)
+                    union(*edge)
+
+        # 2. Peeling Phase: peel a spanning forest of the grown edges towards its roots.
+        forest = nx.Graph()
+        forest.add_nodes_from(defects)
+        forest.add_edges_from(grown)
+
         qubits_to_flip: set[int] = set()
-
-        for root, nodes in cluster_nodes.items():
-            sub_defects = nodes.intersection(defect_set)
-            if not sub_defects:
+        for comp in nx.connected_components(forest):
+            marked = set(comp) & defect_set
+            if not marked:
                 continue
 
-            # Build spanning subgraph for cluster
-            sub_g = nx.Graph()
-            sub_g.add_nodes_from(nodes)
-            for u, v in cluster_edges[root]:
-                if u in nodes and v in nodes:
-                    sub_g.add_edge(u, v)
-
-            # Connected components
-            for comp in nx.connected_components(sub_g):
-                comp_defects = set(comp).intersection(defect_set)
-                if not comp_defects:
+            # A neutral cluster either holds an even number of defects or contains the
+            # boundary node. The boundary has the smallest id, so it becomes the root
+            # and absorbs a leftover odd defect; otherwise the defects pair up.
+            tree_root = min(comp)
+            tree_edges = list(nx.bfs_edges(forest, tree_root))
+            for up, node in reversed(tree_edges):
+                if node not in marked:
                     continue
-
-                comp_tree = nx.minimum_spanning_tree(sub_g.subgraph(comp))
-                local_defects = set(comp_defects)
-                degrees = dict(comp_tree.degree())
-                leaves = [n for n, d in degrees.items() if d <= 1]
-
-                while leaves:
-                    leaf = leaves.pop(0)
-                    if leaf not in comp_tree:
-                        continue
-                    neighbors = list(comp_tree.neighbors(leaf))
-                    if not neighbors:
-                        # Isolated node
-                        if leaf in local_defects:
-                            chain = self.lattice.get_boundary_qubit_chain(leaf, stab_type)
-                            for q in chain:
-                                if q in qubits_to_flip:
-                                    qubits_to_flip.remove(q)
-                                else:
-                                    qubits_to_flip.add(q)
-                        comp_tree.remove_node(leaf)
-                        continue
-
-                    parent_node = neighbors[0]
-                    if leaf in local_defects:
-                        chain = self.lattice.get_shortest_qubit_path(leaf, parent_node, stab_type)
-                        for q in chain:
-                            if q in qubits_to_flip:
-                                qubits_to_flip.remove(q)
-                            else:
-                                qubits_to_flip.add(q)
-                        # Toggle parent defect
-                        if parent_node in local_defects:
-                            local_defects.remove(parent_node)
-                        else:
-                            local_defects.add(parent_node)
-                        local_defects.remove(leaf)
-
-                    comp_tree.remove_node(leaf)
-                    degrees[parent_node] -= 1
-                    if degrees[parent_node] <= 1:
-                        leaves.append(parent_node)
+                qubits_to_flip ^= {graph.edges[node, up]["qubit"]}
+                marked.discard(node)
+                marked ^= {up}
 
         return qubits_to_flip
