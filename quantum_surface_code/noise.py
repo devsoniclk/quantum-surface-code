@@ -21,6 +21,9 @@ class PauliNoiseModel:
         p_meas: float = 0.0,
         seed: int | None = None,
     ) -> None:
+        for name, value in (("p_x", p_x), ("p_y", p_y), ("p_z", p_z)):
+            if not (0.0 <= value <= 1.0):
+                raise ValueError(f"{name} must be in [0, 1], got {value}")
         if not (0.0 <= p_x + p_y + p_z <= 1.0):
             raise ValueError(f"Sum of Pauli error probabilities must be in [0, 1], got {p_x + p_y + p_z}")
         if not (0.0 <= p_meas <= 1.0):
