@@ -66,3 +66,14 @@ def test_measurement_noise_can_add_defects() -> None:
     stabs = sim.lattice.stabilizers.values()
     assert syndrome.x_defects == sorted(s.id for s in stabs if s.stab_type == StabilizerType.X)
     assert syndrome.z_defects == sorted(s.id for s in stabs if s.stab_type == StabilizerType.Z)
+
+
+def test_mwpm_logical_error_rate_falls_with_distance() -> None:
+    """Below threshold a larger code must protect the logical qubit better."""
+    rates = [
+        SurfaceCodeMonteCarloSimulator(distance=d)
+        .run_simulation(physical_error_rate=0.04, trials=500, seed=42)
+        .logical_error_rate
+        for d in (3, 5)
+    ]
+    assert rates[1] < rates[0]

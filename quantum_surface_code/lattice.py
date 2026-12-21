@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from itertools import pairwise
+
 import networkx as nx
 
 from quantum_surface_code.models import Stabilizer, StabilizerType
@@ -50,6 +52,14 @@ class RotatedSurfaceCodeLattice:
         # Build dual connectivity graphs for decoding
         self.z_dual_graph: nx.Graph = self._build_dual_graph(StabilizerType.Z)
         self.x_dual_graph: nx.Graph = self._build_dual_graph(StabilizerType.X)
+
+        # Qubits that sit in exactly one stabilizer of a type. An error on such a
+        # qubit flips a single check, so these are where chains reach the open
+        # boundary for that check type.
+        self.boundary_qubits: dict[StabilizerType, dict[int, list[int]]] = {
+            StabilizerType.Z: self._find_boundary_qubits(self.z_stabilizers),
+            StabilizerType.X: self._find_boundary_qubits(self.x_stabilizers),
+        }
 
         # Logical operators defined as list of qubit indices
         self.logical_x_qubits: list[int] = [self.coord_to_qubit(0, c) for c in range(distance)]
@@ -240,46 +250,45 @@ class RotatedSurfaceCodeLattice:
                 chain.append(edge_data["connecting_qubits"][0])
         return chain
 
+    @staticmethod
+    def _find_boundary_qubits(stabilizers: list[Stabilizer]) -> dict[int, list[int]]:
+        """Map each stabilizer id to its qubits that no other stabilizer of its type touches."""
+        owners: dict[int, list[int]] = {}
+        for s in stabilizers:
+            for q in s.qubits:
+                owners.setdefault(q, []).append(s.id)
+        result: dict[int, list[int]] = {}
+        for q in sorted(owners):
+            if len(owners[q]) == 1:
+                result.setdefault(owners[q][0], []).append(q)
+        return result
+
     def get_boundary_qubit_chain(self, s_id: int, stab_type: StabilizerType) -> list[int]:
         """Find minimum-weight chain of data qubits connecting a defect to its open code boundary.
 
-        Z-stabilizers have open boundaries at top (r=0) and bottom (r=d-1).
-        X-stabilizers have open boundaries at left (c=0) and right (c=d-1).
+        X errors (seen by Z-stabilizers) terminate on the left (c=0) and right (c=d-1)
+        edges; Z errors (seen by X-stabilizers) terminate on the top (r=0) and bottom
+        (r=d-1) edges. The chain walks the dual graph to the nearest stabilizer that
+        owns a boundary qubit and ends on that qubit, so applying it flips exactly
+        the stabilizer ``s_id`` and nothing else.
         """
-        stab = self.stabilizers[s_id]
-        _sr, _sc = stab.center
-        d = self.distance
+        graph = self.z_dual_graph if stab_type == StabilizerType.Z else self.x_dual_graph
+        boundary = self.boundary_qubits[stab_type]
+        paths = nx.single_source_shortest_path(graph, s_id)
 
-        best_chain: list[int] = []
-        min_length = float("inf")
+        best_path: list[int] | None = None
+        for target in sorted(boundary):
+            path = paths.get(target)
+            if path is not None and (best_path is None or len(path) < len(best_path)):
+                best_path = path
+        if best_path is None:
+            raise RuntimeError(f"Stabilizer {s_id} has no path to a {stab_type.value} boundary")
 
-        if stab_type == StabilizerType.Z:
-            # Connect to top boundary (r=0) or bottom boundary (r=d-1)
-            # Find nearest data qubit in the stabilizer's support
-            for q in stab.qubits:
-                qr, qc = self.qubit_to_coord(q)
-                # Chain to top
-                top_chain = [self.coord_to_qubit(r, qc) for r in range(qr, -1, -1)]
-                # Chain to bottom
-                bot_chain = [self.coord_to_qubit(r, qc) for r in range(qr, d)]
-                for cand in (top_chain, bot_chain):
-                    if len(cand) < min_length:
-                        min_length = len(cand)
-                        best_chain = cand
-        else:
-            # Connect to left boundary (c=0) or right boundary (c=d-1)
-            for q in stab.qubits:
-                qr, qc = self.qubit_to_coord(q)
-                # Chain to left
-                left_chain = [self.coord_to_qubit(qr, c) for c in range(qc, -1, -1)]
-                # Chain to right
-                right_chain = [self.coord_to_qubit(qr, c) for c in range(qc, d)]
-                for cand in (left_chain, right_chain):
-                    if len(cand) < min_length:
-                        min_length = len(cand)
-                        best_chain = cand
-
-        return best_chain
+        chain: list[int] = []
+        for u, v in pairwise(best_path):
+            chain.append(graph.edges[u, v]["connecting_qubits"][0])
+        chain.append(boundary[best_path[-1]][0])
+        return chain
 
     def _geometric_qubit_chain(self, s1_id: int, s2_id: int) -> list[int]:
         """Geometric fallback to connect two defects along closest data qubits."""
