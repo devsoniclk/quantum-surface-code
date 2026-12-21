@@ -218,3 +218,39 @@ def test_serve_keeps_stdout_for_json_rpc() -> None:
     assert [json.loads(x) for x in result.stdout.splitlines()] == [
         {"jsonrpc": "2.0", "result": {}, "id": 1}
     ]
+
+
+def test_mcp_decode_rejects_defects_of_the_wrong_type() -> None:
+    # At distance 3, stabilizer 0 is an X check, so it cannot be a Z defect.
+    with pytest.raises(ValueError, match="z_defects entry 0 is not one of the Z-stabilizer ids"):
+        qec_decode_syndrome(distance=3, z_defects=[0])
+    with pytest.raises(ValueError, match="x_defects entry 1 is not one of the X-stabilizer ids"):
+        qec_decode_syndrome(distance=3, x_defects=[1], decoder_type="uf")
+
+
+def test_mcp_decode_rejects_unknown_and_repeated_defects() -> None:
+    with pytest.raises(ValueError, match="z_defects entry 99 is not one of the Z-stabilizer ids"):
+        qec_decode_syndrome(distance=3, z_defects=[99])
+    with pytest.raises(ValueError, match="more than once"):
+        qec_decode_syndrome(distance=3, z_defects=[1, 1])
+
+
+def test_mcp_measure_rejects_bad_qubits_and_operators() -> None:
+    for bad in ("9", "-1"):
+        with pytest.raises(ValueError, match="out of range"):
+            qec_measure_syndrome(distance=3, errors={bad: "X"})
+    with pytest.raises(ValueError, match="Unknown Pauli operator 'Q'"):
+        qec_measure_syndrome(distance=3, errors={"1": "Q"})
+
+
+def test_mcp_tools_call_reports_bad_defects_as_tool_error() -> None:
+    (resp,) = _run(
+        {
+            "jsonrpc": "2.0",
+            "method": "tools/call",
+            "params": {"name": "qec_decode_syndrome", "arguments": {"z_defects": [0]}},
+            "id": 1,
+        }
+    )
+    assert resp["result"]["isError"] is True
+    assert "not one of the Z-stabilizer ids" in resp["result"]["content"][0]["text"]

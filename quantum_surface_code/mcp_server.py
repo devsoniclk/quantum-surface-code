@@ -19,7 +19,7 @@ from quantum_surface_code.decoders.base import BaseDecoder
 from quantum_surface_code.decoders.mwpm import MinimumWeightPerfectMatchingDecoder
 from quantum_surface_code.decoders.union_find import UnionFindDecoder
 from quantum_surface_code.lattice import RotatedSurfaceCodeLattice
-from quantum_surface_code.models import PauliOp, SyndromePattern
+from quantum_surface_code.models import PauliOp, StabilizerType, SyndromePattern
 from quantum_surface_code.noise import PauliNoiseModel
 from quantum_surface_code.simulation import SurfaceCodeMonteCarloSimulator
 from quantum_surface_code.syndrome import SyndromeMeasurementEngine
@@ -40,6 +40,25 @@ def _decoder_cls(decoder_type: str) -> type[BaseDecoder]:
         raise ValueError(
             f"Unknown decoder_type {decoder_type!r}; use 'MWPM' or 'UnionFind'"
         ) from None
+
+
+def _checked_defects(
+    lattice: RotatedSurfaceCodeLattice, defects: list[int] | None, stab_type: StabilizerType
+) -> list[int]:
+    """Return ``defects`` sorted, rejecting ids that are not distinct checks of ``stab_type``."""
+    field = "x_defects" if stab_type == StabilizerType.X else "z_defects"
+    ids = list(defects or [])
+    for s_id in ids:
+        stab = lattice.stabilizers.get(s_id) if isinstance(s_id, int) and not isinstance(s_id, bool) else None
+        if stab is None or stab.stab_type != stab_type:
+            valid = sorted(s.id for s in lattice.stabilizers.values() if s.stab_type == stab_type)
+            raise ValueError(
+                f"{field} entry {s_id!r} is not one of the {stab_type.value}-stabilizer ids "
+                f"at distance {lattice.distance}: {valid}"
+            )
+    if len(set(ids)) != len(ids):
+        raise ValueError(f"{field} lists the same stabilizer more than once: {ids}")
+    return sorted(ids)
 
 
 def qec_init_lattice(distance: int = 3) -> dict[str, Any]:
@@ -82,7 +101,21 @@ def qec_measure_syndrome(distance: int = 3, errors: dict[str, str] | None = None
     parsed_errors: dict[int, PauliOp] = {}
     if errors:
         for q_str, op_str in errors.items():
-            parsed_errors[int(q_str)] = PauliOp[op_str.upper()]
+            try:
+                q = int(q_str)
+            except ValueError:
+                raise ValueError(f"Qubit index {q_str!r} is not an integer") from None
+            if not 0 <= q < lattice.num_data_qubits:
+                raise ValueError(
+                    f"Qubit index {q} is out of range for distance {distance} "
+                    f"(valid indices are 0 to {lattice.num_data_qubits - 1})"
+                )
+            try:
+                parsed_errors[q] = PauliOp[str(op_str).upper()]
+            except KeyError:
+                raise ValueError(
+                    f"Unknown Pauli operator {op_str!r} on qubit {q}; use I, X, Y or Z"
+                ) from None
 
     syndrome = engine.measure(parsed_errors)
     return {
@@ -104,8 +137,8 @@ def qec_decode_syndrome(
     lattice = RotatedSurfaceCodeLattice(distance=distance)
     syndrome = SyndromePattern(
         distance=distance,
-        x_defects=x_defects or [],
-        z_defects=z_defects or [],
+        x_defects=_checked_defects(lattice, x_defects, StabilizerType.X),
+        z_defects=_checked_defects(lattice, z_defects, StabilizerType.Z),
     )
 
     decoder = _decoder_cls(decoder_type)(lattice)
