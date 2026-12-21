@@ -49,3 +49,11 @@ def test_measurement_noise() -> None:
 
     model_no_meas = PauliNoiseModel(p_meas=0.0)
     assert model_no_meas.inject_measurement_noise(syndromes) == syndromes
+
+
+def test_noise_model_rejects_negative_probabilities() -> None:
+    """A negative rate must not hide behind a valid sum and fail only when sampling."""
+    with pytest.raises(ValueError, match="p_x must be in"):
+        PauliNoiseModel(p_x=-0.5, p_z=0.6)
+    with pytest.raises(ValueError, match="p_y must be in"):
+        PauliNoiseModel(p_x=0.3, p_y=-0.1)
