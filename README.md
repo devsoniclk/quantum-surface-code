@@ -156,6 +156,8 @@ When integrated into autonomous agent environments (such as OpenBot or Claude Co
 | `qec_decode_syndrome` | `distance: int, x_defects: list, z_defects: list, decoder_type: str` | Decodes defects to recovery Pauli chains |
 | `qec_run_simulation` | `distance: int, physical_error_rate: float, trials: int` | Measures logical error rate $P_L$ |
 
+To keep one call from stalling the server, the tools accept a `distance` of at most 25 and `qec_run_simulation` at most 10,000 `trials`; the input schemas state both limits. The Python API and the CLI have no such cap.
+
 ---
 
 ## 7. Comparative Feature Matrix

@@ -7,6 +7,9 @@ from unittest.mock import patch
 import pytest
 
 from quantum_surface_code.mcp_server import (
+    MAX_DISTANCE,
+    MAX_TRIALS,
+    list_tools,
     qec_decode_syndrome,
     qec_init_lattice,
     qec_inject_noise,
@@ -254,3 +257,28 @@ def test_mcp_tools_call_reports_bad_defects_as_tool_error() -> None:
     )
     assert resp["result"]["isError"] is True
     assert "not one of the Z-stabilizer ids" in resp["result"]["content"][0]["text"]
+
+
+def test_tools_refuse_oversized_requests() -> None:
+    """Distance and trial counts are capped so one call cannot stall the server."""
+    too_far = MAX_DISTANCE + 2
+    for call in (
+        lambda: qec_init_lattice(distance=too_far),
+        lambda: qec_inject_noise(distance=too_far),
+        lambda: qec_measure_syndrome(distance=too_far),
+        lambda: qec_decode_syndrome(distance=too_far),
+        lambda: qec_run_simulation(distance=too_far, trials=1),
+    ):
+        with pytest.raises(ValueError, match="at most"):
+            call()
+    with pytest.raises(ValueError, match="at most"):
+        qec_run_simulation(distance=3, trials=MAX_TRIALS + 1)
+
+    assert qec_init_lattice(distance=MAX_DISTANCE)["distance"] == MAX_DISTANCE
+
+
+def test_input_schema_states_the_caps() -> None:
+    schemas = {tool["name"]: tool["inputSchema"] for tool in list_tools()}
+    sim = schemas["qec_run_simulation"]["properties"]
+    assert sim["distance"]["maximum"] == MAX_DISTANCE
+    assert sim["trials"] == {"type": "integer", "default": 50, "minimum": 1, "maximum": MAX_TRIALS}
