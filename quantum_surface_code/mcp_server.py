@@ -241,9 +241,16 @@ def _json_schema(annotation: Any) -> dict[str, Any]:
     return {}
 
 
-_LIMITS: dict[str, dict[str, int]] = {
+_PROBABILITY = {"minimum": 0.0, "maximum": 1.0}
+
+_LIMITS: dict[str, dict[str, float]] = {
     "distance": {"minimum": 3, "maximum": MAX_DISTANCE},
     "trials": {"minimum": 1, "maximum": MAX_TRIALS},
+    "p_x": _PROBABILITY,
+    "p_y": _PROBABILITY,
+    "p_z": _PROBABILITY,
+    "p_meas": _PROBABILITY,
+    "physical_error_rate": _PROBABILITY,
 }
 
 
