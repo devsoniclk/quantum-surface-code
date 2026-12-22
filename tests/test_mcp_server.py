@@ -302,6 +302,20 @@ def test_input_schema_states_the_caps() -> None:
     assert sim["trials"] == {"type": "integer", "default": 50, "minimum": 1, "maximum": MAX_TRIALS}
 
 
+def test_input_schema_bounds_every_probability() -> None:
+    schemas = {tool["name"]: tool["inputSchema"]["properties"] for tool in list_tools()}
+    probabilities = [
+        schemas["qec_inject_noise"]["p_x"],
+        schemas["qec_inject_noise"]["p_y"],
+        schemas["qec_inject_noise"]["p_z"],
+        schemas["qec_run_simulation"]["physical_error_rate"],
+        schemas["qec_run_simulation"]["p_meas"],
+    ]
+    for prop in probabilities:
+        assert prop["type"] == "number"
+        assert (prop["minimum"], prop["maximum"]) == (0.0, 1.0)
+
+
 def test_tools_explain_a_non_integer_distance_or_trial_count() -> None:
     """JSON numbers such as 5.0 must fail with a message that names the parameter."""
     with pytest.raises(TypeError, match="Code distance d must be an odd integer"):

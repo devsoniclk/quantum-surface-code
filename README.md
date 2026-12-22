@@ -161,6 +161,8 @@ When integrated into autonomous agent environments (such as OpenBot or Claude Co
 
 To keep one call from stalling the server, the tools accept a `distance` of at most 25 and `qec_run_simulation` at most 10,000 `trials`; the input schemas state both limits. The Python API and the CLI have no such cap.
 
+The schemas also declare every probability parameter (`p_x`, `p_y`, `p_z`, `physical_error_rate` and `p_meas`) as a number from 0 to 1, so a client can catch an out of range rate before calling. The server still checks each rate, and that `p_x + p_y + p_z` is at most 1.
+
 ---
 
 ## 7. Comparative Feature Matrix
@@ -185,7 +187,7 @@ which the coverage flags in `pyproject.toml` resolve, because `addopts` asks for
 
 ```bash
 uv sync
-uv run pytest        # 98 tests, with the coverage report
+uv run pytest        # 99 tests, with the coverage report
 ```
 
 Without uv, install the dev extras yourself:
