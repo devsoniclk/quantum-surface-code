@@ -65,7 +65,15 @@ def _checked_defects(
 ) -> list[int]:
     """Return ``defects`` sorted, rejecting ids that are not distinct checks of ``stab_type``."""
     field = "x_defects" if stab_type == StabilizerType.X else "z_defects"
-    ids = list(defects or [])
+    if defects is None:
+        defects = []
+    if not isinstance(defects, (list, tuple)):
+        # A bare 0 or false would otherwise read as "no defects" and decode to nothing.
+        raise TypeError(
+            f"{field} must be a list of stabilizer ids, got {defects!r} of type "
+            f"{type(defects).__name__}"
+        )
+    ids = list(defects)
     for s_id in ids:
         stab = lattice.stabilizers.get(s_id) if isinstance(s_id, int) and not isinstance(s_id, bool) else None
         if stab is None or stab.stab_type != stab_type:
@@ -117,6 +125,11 @@ def qec_measure_syndrome(distance: int = 3, errors: dict[str, str] | None = None
     engine = SyndromeMeasurementEngine(lattice)
 
     parsed_errors: dict[int, PauliOp] = {}
+    if errors is not None and not isinstance(errors, dict):
+        raise TypeError(
+            f"errors must be an object mapping qubit indices to Pauli names, got {errors!r} "
+            f"of type {type(errors).__name__}"
+        )
     if errors:
         for q_str, op_str in errors.items():
             try:

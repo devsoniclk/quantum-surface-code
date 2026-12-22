@@ -332,3 +332,23 @@ def test_tools_name_a_negative_seed() -> None:
         qec_inject_noise(distance=3, seed=-1)
     with pytest.raises(ValueError, match="seed must be an integer >= 0, got -3"):
         qec_run_simulation(distance=3, trials=1, seed=-3)
+
+
+@pytest.mark.parametrize(
+    "bad", [0, 1, False, "0", {"0": 1}], ids=["zero", "one", "false", "string", "object"]
+)
+def test_mcp_decode_rejects_defects_that_are_not_a_list(bad: object) -> None:
+    # A bare 0 used to be read as an empty list, so defect 0 was silently dropped.
+    with pytest.raises(TypeError, match="x_defects must be a list of stabilizer ids"):
+        qec_decode_syndrome(distance=3, x_defects=bad)
+    with pytest.raises(TypeError, match="z_defects must be a list of stabilizer ids"):
+        qec_decode_syndrome(distance=3, z_defects=bad, decoder_type="uf")
+    assert qec_decode_syndrome(distance=3, x_defects=None)["z_corrections"] == []
+    assert qec_decode_syndrome(distance=3, x_defects=(0,))["z_corrections"] == [0]
+
+
+@pytest.mark.parametrize("bad", [["4"], [], "4", 0], ids=["list", "empty_list", "string", "zero"])
+def test_mcp_measure_rejects_errors_that_are_not_an_object(bad: object) -> None:
+    with pytest.raises(TypeError, match="errors must be an object"):
+        qec_measure_syndrome(distance=3, errors=bad)
+    assert qec_measure_syndrome(distance=3, errors={})["total_defects"] == 0
