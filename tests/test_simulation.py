@@ -6,6 +6,7 @@ from quantum_surface_code.decoders.base import BaseDecoder
 from quantum_surface_code.decoders.mwpm import MinimumWeightPerfectMatchingDecoder
 from quantum_surface_code.decoders.union_find import UnionFindDecoder
 from quantum_surface_code.models import CorrectionResult, StabilizerType, SyndromePattern
+from quantum_surface_code.noise import PauliNoiseModel
 from quantum_surface_code.simulation import SurfaceCodeMonteCarloSimulator
 
 
@@ -62,10 +63,12 @@ def test_measurement_noise_can_add_defects() -> None:
     sim = SurfaceCodeMonteCarloSimulator(distance=3, decoder_cls=_RecordingDecoder)
     sim.run_simulation(physical_error_rate=0.0, trials=1, p_meas=1.0, seed=1)
 
-    (syndrome,) = _seen_syndromes
+    # The noisy round, then the closing perfect round.
+    syndrome, final = _seen_syndromes
     stabs = sim.lattice.stabilizers.values()
     assert syndrome.x_defects == sorted(s.id for s in stabs if s.stab_type == StabilizerType.X)
     assert syndrome.z_defects == sorted(s.id for s in stabs if s.stab_type == StabilizerType.Z)
+    assert not final.has_defects
 
 
 def test_mwpm_logical_error_rate_falls_with_distance() -> None:
@@ -77,3 +80,20 @@ def test_mwpm_logical_error_rate_falls_with_distance() -> None:
         for d in (3, 5)
     ]
     assert rates[1] < rates[0]
+
+
+@pytest.mark.parametrize("decoder_cls", [MinimumWeightPerfectMatchingDecoder, UnionFindDecoder])
+def test_single_readout_error_is_not_a_logical_failure(
+    monkeypatch: pytest.MonkeyPatch, decoder_cls: type[BaseDecoder]
+) -> None:
+    """A false defect with no data error must not be scored as a logical error."""
+
+    def flip_stabilizer_zero(self: PauliNoiseModel, syndromes: dict[int, int]) -> dict[int, int]:
+        noisy = dict(syndromes)
+        noisy[0] = 1 - noisy[0]
+        return noisy
+
+    monkeypatch.setattr(PauliNoiseModel, "inject_measurement_noise", flip_stabilizer_zero)
+    sim = SurfaceCodeMonteCarloSimulator(distance=3, decoder_cls=decoder_cls)
+    res = sim.run_simulation(physical_error_rate=0.0, trials=5, p_meas=0.5, seed=1)
+    assert res.logical_errors == 0
