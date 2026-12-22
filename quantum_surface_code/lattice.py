@@ -186,12 +186,18 @@ class RotatedSurfaceCodeLattice:
 
     def _validate_commutation(self) -> None:
         """Formally verify that all X and Z stabilizers commute."""
+        # Only Z-stabilizers that share a qubit with an X-stabilizer can overlap
+        # it oddly, so count overlaps through a qubit index instead of testing
+        # every X and Z pair.
+        z_by_qubit = self._stabilizers_by_qubit(self.z_stabilizers)
         for x_stab in self.x_stabilizers:
-            x_qubits = set(x_stab.qubits)
-            for z_stab in self.z_stabilizers:
-                z_qubits = set(z_stab.qubits)
-                overlap = len(x_qubits.intersection(z_qubits))
+            overlaps: dict[int, int] = {}
+            for q in x_stab.qubits:
+                for j in z_by_qubit.get(q, ()):
+                    overlaps[j] = overlaps.get(j, 0) + 1
+            for j, overlap in overlaps.items():
                 if overlap % 2 != 0:
+                    z_stab = self.z_stabilizers[j]
                     raise AssertionError(
                         f"Commutation failure between X-stab {x_stab.id} (qubits {x_stab.qubits}) "
                         f"and Z-stab {z_stab.id} (qubits {z_stab.qubits}): overlap is {overlap}"
@@ -224,19 +230,28 @@ class RotatedSurfaceCodeLattice:
         for s in stabilizers:
             graph.add_node(s.id, center=s.center, is_boundary=s.is_boundary, qubits=s.qubits)
 
-        # Connect stabilizers that share a data qubit
-        num_stabs = len(stabilizers)
-        for i in range(num_stabs):
-            s1 = stabilizers[i]
+        # Connect stabilizers that share a data qubit. Looking the candidates up
+        # by qubit keeps this linear in the lattice size; visiting them in list
+        # order adds the edges in the same order as comparing every pair would.
+        by_qubit = self._stabilizers_by_qubit(stabilizers)
+        for i, s1 in enumerate(stabilizers):
             q1_set = set(s1.qubits)
-            for j in range(i + 1, num_stabs):
+            for j in sorted({j for q in s1.qubits for j in by_qubit[q] if j > i}):
                 s2 = stabilizers[j]
                 common_qubits = q1_set.intersection(set(s2.qubits))
-                if common_qubits:
-                    # Single physical qubit error connecting the two stabilizers
-                    graph.add_edge(s1.id, s2.id, weight=1.0, connecting_qubits=list(common_qubits))
+                # Single physical qubit error connecting the two stabilizers
+                graph.add_edge(s1.id, s2.id, weight=1.0, connecting_qubits=list(common_qubits))
 
         return graph
+
+    @staticmethod
+    def _stabilizers_by_qubit(stabilizers: list[Stabilizer]) -> dict[int, list[int]]:
+        """Map each data qubit to the positions in ``stabilizers`` of the checks on it."""
+        by_qubit: dict[int, list[int]] = {}
+        for i, s in enumerate(stabilizers):
+            for q in s.qubits:
+                by_qubit.setdefault(q, []).append(i)
+        return by_qubit
 
     def get_shortest_qubit_path(
         self, s1_id: int, s2_id: int, stab_type: StabilizerType

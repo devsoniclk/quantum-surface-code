@@ -91,6 +91,35 @@ def test_dual_graph_and_shortest_paths() -> None:
     assert len(boundary_chain) >= 1
 
 
+@pytest.mark.parametrize("d", [3, 5, 7])
+def test_dual_graph_edges_match_every_pair_comparison(d: int) -> None:
+    """The qubit indexed build must give the same edges, in the same order."""
+    lattice = RotatedSurfaceCodeLattice(distance=d)
+    for stabs, graph in (
+        (lattice.z_stabilizers, lattice.z_dual_graph),
+        (lattice.x_stabilizers, lattice.x_dual_graph),
+    ):
+        expected = []
+        for i, s1 in enumerate(stabs):
+            for s2 in stabs[i + 1:]:
+                common = set(s1.qubits) & set(s2.qubits)
+                if common:
+                    expected.append((s1.id, s2.id, sorted(common)))
+        actual = [(u, v, sorted(data["connecting_qubits"])) for u, v, data in graph.edges(data=True)]
+        assert sorted(actual) == sorted(expected)
+        for node in graph.nodes:
+            expected_order = [v if u == node else u for u, v, _ in expected if node in (u, v)]
+            assert list(graph.adj[node]) == expected_order
+
+
+def test_commutation_check_catches_an_odd_overlap() -> None:
+    lattice = RotatedSurfaceCodeLattice(distance=3)
+    # Dropping a corner from a bulk X check leaves it sharing one qubit with a Z check.
+    lattice.x_stabilizers[0].qubits = lattice.x_stabilizers[0].qubits[:3]
+    with pytest.raises(AssertionError, match="Commutation failure"):
+        lattice._validate_commutation()
+
+
 def test_render_ascii() -> None:
     lattice = RotatedSurfaceCodeLattice(distance=3)
     output = lattice.render_ascii()
