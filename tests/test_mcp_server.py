@@ -352,3 +352,29 @@ def test_mcp_measure_rejects_errors_that_are_not_an_object(bad: object) -> None:
     with pytest.raises(TypeError, match="errors must be an object"):
         qec_measure_syndrome(distance=3, errors=bad)
     assert qec_measure_syndrome(distance=3, errors={})["total_defects"] == 0
+
+
+def test_stdio_server_reads_utf8_whatever_the_locale_encoding() -> None:
+    """MCP messages are UTF-8 even where stdin defaults to another code page."""
+    accented = "r\u00e9q-1"  # "e" with an acute accent
+    polish = "\u0141\u00f3d\u017a"  # starts with L stroke, UTF-8 bytes C5 81
+    raw = b"\n".join(
+        [
+            json.dumps({"jsonrpc": "2.0", "id": accented, "method": "ping"}, ensure_ascii=False)
+            .encode(),
+            b'{"jsonrpc": "2.0", "id": 2, "method": "ping", "params": {"x": "\xff"}}',
+            json.dumps({"jsonrpc": "2.0", "id": polish, "method": "ping"}, ensure_ascii=False)
+            .encode(),
+        ]
+    )
+    # cp1252, a usual Windows stdin encoding, has no character for byte 0x81.
+    stdin = io.TextIOWrapper(io.BytesIO(raw + b"\n"), encoding="cp1252")
+    stdout = io.StringIO()
+    with patch("sys.stdin", stdin), patch("sys.stdout", stdout):
+        run_server()
+    replies = [json.loads(line) for line in stdout.getvalue().splitlines()]
+    assert replies == [
+        {"jsonrpc": "2.0", "result": {}, "id": accented},
+        {"jsonrpc": "2.0", "error": {"code": -32700, "message": "Parse error"}, "id": None},
+        {"jsonrpc": "2.0", "result": {}, "id": polish},
+    ]

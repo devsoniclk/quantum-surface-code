@@ -13,6 +13,7 @@ import json
 import sys
 import types
 import typing
+from collections.abc import Iterator
 from typing import Any
 
 from quantum_surface_code.decoders.base import BaseDecoder
@@ -377,17 +378,39 @@ def handle_request(req: Any) -> dict[str, Any] | None:
     return {"jsonrpc": "2.0", "result": result, "id": req_id}
 
 
+def _stdin_lines() -> Iterator[str | None]:
+    """Yield each stdin line decoded as UTF-8, or None for a line that is not UTF-8.
+
+    MCP messages are UTF-8, but ``sys.stdin`` decodes with the locale's encoding
+    (the ANSI code page on Windows), which garbles non-ASCII text or stops the
+    server on a byte the code page lacks. Read the bytes and decode them here.
+    """
+    buffer = getattr(sys.stdin, "buffer", None)
+    if buffer is None:  # a plain text stream such as io.StringIO
+        yield from sys.stdin
+        return
+    for raw in buffer:
+        try:
+            yield raw.decode("utf-8")
+        except UnicodeDecodeError:
+            yield None
+
+
 def run_server() -> None:
     """Run the MCP stdio server: one JSON-RPC message per line."""
-    for line in sys.stdin:
-        if not line.strip():
+    for line in _stdin_lines():
+        resp: dict[str, Any] | None
+        if line is None:
+            resp = _error(None, -32700, "Parse error")
+        elif not line.strip():
             continue
-        try:
-            req = json.loads(line)
-        except json.JSONDecodeError:
-            resp: dict[str, Any] | None = _error(None, -32700, "Parse error")
         else:
-            resp = handle_request(req)
+            try:
+                req = json.loads(line)
+            except json.JSONDecodeError:
+                resp = _error(None, -32700, "Parse error")
+            else:
+                resp = handle_request(req)
         if resp is not None:
             sys.stdout.write(json.dumps(resp) + "\n")
             sys.stdout.flush()
