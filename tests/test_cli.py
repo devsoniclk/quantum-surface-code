@@ -47,6 +47,15 @@ def test_cli_simulate() -> None:
     assert "Monte Carlo Simulation Results" in result.output
 
 
+def test_cli_simulate_with_measurement_errors() -> None:
+    result = CliRunner().invoke(
+        main, ["simulate", "-d", "3", "-p", "0.01", "-n", "10", "-s", "42", "-q", "0.05"]
+    )
+    assert result.exit_code == 0, result.output
+    assert "Measurement Error Rate" in result.output
+    assert "0.0500" in result.output
+
+
 def test_cli_benchmark() -> None:
     runner = CliRunner()
     result = runner.invoke(main, ["benchmark", "-n", "5"])
@@ -62,6 +71,7 @@ def test_cli_benchmark() -> None:
         (["syndrome", "-p", "-0.1"], "--error-rate"),
         (["decode", "-p", "1.5"], "--error-rate"),
         (["simulate", "-n", "0"], "--trials"),
+        (["simulate", "-q", "1.5"], "--meas-error-rate"),
         (["benchmark", "-n", "0"], "--trials"),
     ],
 )

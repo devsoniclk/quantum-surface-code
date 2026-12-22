@@ -177,18 +177,25 @@ def qec_run_simulation(
     trials: int = 50,
     decoder_type: str = "MWPM",
     seed: int | None = None,
+    p_meas: float = 0.0,
 ) -> dict[str, Any]:
-    """Execute a Monte Carlo simulation measuring logical error suppression."""
+    """Execute a Monte Carlo simulation measuring logical error suppression.
+
+    ``p_meas`` is the probability that each stabilizer readout is flipped.
+    """
     if isinstance(trials, int) and trials > MAX_TRIALS:
         raise ValueError(f"trials must be at most {MAX_TRIALS} over MCP, got {trials}")
     decoder_cls = _decoder_cls(decoder_type)
     sim = SurfaceCodeMonteCarloSimulator(
         distance=_check_distance(distance), decoder_cls=decoder_cls
     )
-    res = sim.run_simulation(physical_error_rate=physical_error_rate, trials=trials, seed=seed)
+    res = sim.run_simulation(
+        physical_error_rate=physical_error_rate, trials=trials, p_meas=p_meas, seed=seed
+    )
     return {
         "distance": res.distance,
         "physical_error_rate": res.physical_error_rate,
+        "p_meas": p_meas,
         "total_trials": res.total_trials,
         "logical_errors": res.logical_errors,
         "logical_error_rate": res.logical_error_rate,

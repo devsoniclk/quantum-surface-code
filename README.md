@@ -138,6 +138,9 @@ qec-decoder decode --distance 5 --error-rate 0.01 --decoder uf
 # Run Monte Carlo threshold simulation
 qec-decoder simulate --distance 3 --error-rate 0.01 --trials 100
 
+# Add stabilizer readout errors to the simulation
+qec-decoder simulate --distance 3 --error-rate 0.01 --meas-error-rate 0.01 --trials 100
+
 # Benchmark MWPM vs Union-Find performance
 qec-decoder benchmark --trials 50
 ```
@@ -154,7 +157,7 @@ When integrated into autonomous agent environments (such as OpenBot or Claude Co
 | `qec_inject_noise` | `distance: int, p_x: float, p_z: float, p_y: float, seed: int \| null` | Generates stochastic Pauli errors |
 | `qec_measure_syndrome` | `distance: int, errors: dict[str, str]` (qubit index to `"X"`, `"Y"`, `"Z"` or `"I"`) | Measures X/Z stabilizer syndrome eigenvalues |
 | `qec_decode_syndrome` | `distance: int, x_defects: list[int], z_defects: list[int], decoder_type: str` (`"MWPM"` or `"UnionFind"`) | Decodes defects to recovery Pauli chains |
-| `qec_run_simulation` | `distance: int, physical_error_rate: float, trials: int, decoder_type: str, seed: int \| null` | Measures logical error rate $P_L$ |
+| `qec_run_simulation` | `distance: int, physical_error_rate: float, trials: int, decoder_type: str, seed: int \| null, p_meas: float` (readout error rate, default 0) | Measures logical error rate $P_L$ |
 
 To keep one call from stalling the server, the tools accept a `distance` of at most 25 and `qec_run_simulation` at most 10,000 `trials`; the input schemas state both limits. The Python API and the CLI have no such cap.
 
@@ -182,7 +185,7 @@ which the coverage flags in `pyproject.toml` resolve, because `addopts` asks for
 
 ```bash
 uv sync
-uv run pytest        # 86 tests, with the coverage report
+uv run pytest        # 89 tests, with the coverage report
 ```
 
 Without uv, install the dev extras yourself:
