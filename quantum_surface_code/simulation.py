@@ -7,7 +7,7 @@ import time
 from quantum_surface_code.decoders.base import BaseDecoder
 from quantum_surface_code.decoders.mwpm import MinimumWeightPerfectMatchingDecoder
 from quantum_surface_code.lattice import RotatedSurfaceCodeLattice
-from quantum_surface_code.models import SimulationResult, StabilizerType
+from quantum_surface_code.models import PauliOp, SimulationResult, StabilizerType
 from quantum_surface_code.noise import PauliNoiseModel
 from quantum_surface_code.syndrome import SyndromeMeasurementEngine
 
@@ -33,7 +33,14 @@ class SurfaceCodeMonteCarloSimulator:
         p_meas: float = 0.0,
         seed: int | None = None,
     ) -> SimulationResult:
-        """Execute Monte Carlo trials measuring logical error probability."""
+        """Execute Monte Carlo trials measuring logical error probability.
+
+        With ``p_meas > 0`` each trial is one noisy syndrome round followed by a
+        final perfect round: the noisy round is decoded, the syndrome of what is
+        left is then measured without readout errors and decoded too, and only
+        then is the logical qubit checked. A readout error alone is therefore
+        never counted as a logical failure.
+        """
         if trials <= 0:
             raise ValueError(f"Trials must be positive, got {trials}")
         if not (0.0 <= physical_error_rate <= 1.0):
@@ -67,10 +74,24 @@ class SurfaceCodeMonteCarloSimulator:
 
             # Decode syndrome defects
             correction = self.decoder.decode(syndrome)
+            x_corrections = set(correction.x_corrections)
+            z_corrections = set(correction.z_corrections)
+
+            if p_meas > 0.0:
+                # A correction built from a noisy readout can leave the code space,
+                # and then the logical operators cannot tell a logical error from
+                # a stray readout flip. Close the trial with one perfect round, as
+                # phenomenological simulations do, and decode what remains.
+                final = self.engine.measure(
+                    self._residual(errors, x_corrections, z_corrections)
+                )
+                final_correction = self.decoder.decode(final)
+                x_corrections ^= set(final_correction.x_corrections)
+                z_corrections ^= set(final_correction.z_corrections)
 
             # Evaluate whether residual error flips logical qubit
             x_flip, z_flip = self.engine.evaluate_logical_error(
-                errors, correction.x_corrections, correction.z_corrections
+                errors, sorted(x_corrections), sorted(z_corrections)
             )
 
             if x_flip or z_flip:
@@ -88,6 +109,18 @@ class SurfaceCodeMonteCarloSimulator:
             elapsed_seconds=elapsed,
             decoder_type=self.decoder.__class__.__name__,
         )
+
+    @staticmethod
+    def _residual(
+        errors: dict[int, PauliOp], x_corrections: set[int], z_corrections: set[int]
+    ) -> dict[int, PauliOp]:
+        """Compose the sampled error with X and Z corrections, dropping identities."""
+        residual = dict(errors)
+        for q in x_corrections:
+            residual[q] = residual.get(q, PauliOp.I).multiply(PauliOp.X)
+        for q in z_corrections:
+            residual[q] = residual.get(q, PauliOp.I).multiply(PauliOp.Z)
+        return {q: op for q, op in residual.items() if op != PauliOp.I}
 
     def run_threshold_scan(
         self,
