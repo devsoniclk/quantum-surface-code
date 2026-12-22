@@ -1,5 +1,6 @@
 """Tests for 2D Rotated Surface Code lattice topology and generator commutation."""
 
+import numpy as np
 import pytest
 
 from quantum_surface_code.lattice import RotatedSurfaceCodeLattice
@@ -16,6 +17,18 @@ def test_lattice_distance_validation() -> None:
     lattice = RotatedSurfaceCodeLattice(distance=3)
     assert lattice.distance == 3
     assert lattice.num_data_qubits == 9
+
+
+@pytest.mark.parametrize("distance", [5.0, "5", None, True])
+def test_lattice_rejects_non_integer_distance(distance: object) -> None:
+    with pytest.raises(TypeError, match="odd integer >= 3"):
+        RotatedSurfaceCodeLattice(distance=distance)
+
+
+def test_lattice_accepts_numpy_integer_distance() -> None:
+    lattice = RotatedSurfaceCodeLattice(distance=np.int64(5))
+    assert lattice.distance == 5
+    assert type(lattice.distance) is int
 
 
 def test_lattice_qubit_indexing() -> None:

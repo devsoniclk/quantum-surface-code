@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import numbers
 import time
 
 from quantum_surface_code.decoders.base import BaseDecoder
@@ -41,6 +42,11 @@ class SurfaceCodeMonteCarloSimulator:
         then is the logical qubit checked. A readout error alone is therefore
         never counted as a logical failure.
         """
+        if isinstance(trials, bool) or not isinstance(trials, numbers.Integral):
+            raise TypeError(
+                f"Trials must be a positive integer, got {trials!r} of type {type(trials).__name__}"
+            )
+        trials = int(trials)
         if trials <= 0:
             raise ValueError(f"Trials must be positive, got {trials}")
         if not (0.0 <= physical_error_rate <= 1.0):

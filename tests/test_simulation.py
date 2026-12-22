@@ -18,6 +18,13 @@ def test_simulation_validation() -> None:
         sim.run_simulation(physical_error_rate=0.01, trials=0)
 
 
+@pytest.mark.parametrize("trials", [5.0, "5", True])
+def test_simulation_rejects_non_integer_trials(trials: object) -> None:
+    sim = SurfaceCodeMonteCarloSimulator(distance=3)
+    with pytest.raises(TypeError, match="positive integer"):
+        sim.run_simulation(physical_error_rate=0.01, trials=trials)
+
+
 def test_simulation_low_error_regime() -> None:
     sim = SurfaceCodeMonteCarloSimulator(distance=3, decoder_cls=MinimumWeightPerfectMatchingDecoder)
     # Low physical error rate p = 0.001

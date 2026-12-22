@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import numbers
 from itertools import pairwise
 
 import networkx as nx
@@ -28,6 +29,12 @@ class RotatedSurfaceCodeLattice:
     """
 
     def __init__(self, distance: int = 3) -> None:
+        if isinstance(distance, bool) or not isinstance(distance, numbers.Integral):
+            raise TypeError(
+                f"Code distance d must be an odd integer >= 3, got {distance!r} "
+                f"of type {type(distance).__name__}"
+            )
+        distance = int(distance)
         if distance < 3 or distance % 2 == 0:
             raise ValueError(f"Code distance d must be an odd integer >= 3, got {distance}")
         self.distance: int = distance
