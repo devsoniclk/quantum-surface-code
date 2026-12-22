@@ -17,6 +17,7 @@ from quantum_surface_code.mcp_server import (
     qec_run_simulation,
     run_server,
 )
+from quantum_surface_code.simulation import SurfaceCodeMonteCarloSimulator
 
 
 def test_mcp_init_lattice() -> None:
@@ -63,6 +64,23 @@ def test_mcp_run_simulation() -> None:
     assert res["distance"] == 3
     assert res["total_trials"] == 10
     assert 0.0 <= res["logical_error_rate"] <= 1.0
+
+
+def test_mcp_run_simulation_with_measurement_errors() -> None:
+    res = qec_run_simulation(
+        distance=3, physical_error_rate=0.01, trials=300, seed=1, p_meas=0.3
+    )
+    direct = SurfaceCodeMonteCarloSimulator(distance=3).run_simulation(
+        physical_error_rate=0.01, trials=300, p_meas=0.3, seed=1
+    )
+    assert res["p_meas"] == 0.3
+    assert res["logical_errors"] == direct.logical_errors
+    # The readout errors must reach the simulation, not be dropped on the way.
+    clean = qec_run_simulation(distance=3, physical_error_rate=0.01, trials=300, seed=1)
+    assert res["logical_errors"] > clean["logical_errors"]
+
+    with pytest.raises(ValueError, match="Measurement error probability"):
+        qec_run_simulation(distance=3, trials=1, p_meas=1.5)
 
 
 def test_mcp_stdio_dispatch() -> None:

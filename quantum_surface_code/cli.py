@@ -134,13 +134,24 @@ def decode(distance: int, error_rate: float, decoder: str, seed: int | None) -> 
 @click.option("--trials", "-n", default=100, type=_TRIALS, help="Number of Monte Carlo trials")
 @click.option("--decoder", "-m", type=click.Choice(["mwpm", "uf"]), default="mwpm", help="Decoder algorithm")
 @click.option("--seed", "-s", default=42, type=int, help="RNG seed")
-def simulate(distance: int, error_rate: float, trials: int, decoder: str, seed: int) -> None:
+@click.option(
+    "--meas-error-rate",
+    "-q",
+    default=0.0,
+    type=_ERROR_RATE,
+    help="Probability that each stabilizer readout is flipped",
+)
+def simulate(
+    distance: int, error_rate: float, trials: int, decoder: str, seed: int, meas_error_rate: float
+) -> None:
     """Run Monte Carlo simulation to measure logical error probability."""
     decoder_cls = UnionFindDecoder if decoder.lower() == "uf" else MinimumWeightPerfectMatchingDecoder
     sim = SurfaceCodeMonteCarloSimulator(distance=distance, decoder_cls=decoder_cls)
 
     console.print(f"[cyan]Running {trials} Monte Carlo trials for d={distance} at p={error_rate}...[/cyan]")
-    res = sim.run_simulation(physical_error_rate=error_rate, trials=trials, seed=seed)
+    res = sim.run_simulation(
+        physical_error_rate=error_rate, trials=trials, p_meas=meas_error_rate, seed=seed
+    )
 
     table = Table(title="Monte Carlo Simulation Results")
     table.add_column("Parameter", style="cyan")
@@ -149,6 +160,7 @@ def simulate(distance: int, error_rate: float, trials: int, decoder: str, seed: 
     table.add_row("Code Distance", str(res.distance))
     table.add_row("Decoder", res.decoder_type)
     table.add_row("Physical Error Rate (p)", f"{res.physical_error_rate:.4f}")
+    table.add_row("Measurement Error Rate", f"{meas_error_rate:.4f}")
     table.add_row("Total Trials", str(res.total_trials))
     table.add_row("Logical Error Count", str(res.logical_errors))
     table.add_row("Logical Error Rate (P_L)", f"{res.logical_error_rate:.4f} ± {res.std_error:.4f}")
