@@ -57,3 +57,13 @@ def test_noise_model_rejects_negative_probabilities() -> None:
         PauliNoiseModel(p_x=-0.5, p_z=0.6)
     with pytest.raises(ValueError, match="p_y must be in"):
         PauliNoiseModel(p_x=0.3, p_y=-0.1)
+
+
+def test_noise_model_accepts_rates_that_sum_to_one() -> None:
+    """0.33 + 0.56 + 0.11 adds up to 1.0000000000000002 in binary floating point."""
+    model = PauliNoiseModel(p_x=0.33, p_y=0.56, p_z=0.11, seed=7)
+    errors = model.sample_error(num_qubits=200)
+    assert len(errors) == 200
+
+    with pytest.raises(ValueError, match="Sum of Pauli error probabilities"):
+        PauliNoiseModel(p_x=0.34, p_y=0.56, p_z=0.11)
