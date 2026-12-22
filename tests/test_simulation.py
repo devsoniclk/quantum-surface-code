@@ -82,6 +82,17 @@ def test_mwpm_logical_error_rate_falls_with_distance() -> None:
     assert rates[1] < rates[0]
 
 
+def test_union_find_logical_error_rate_falls_with_distance() -> None:
+    """Union Find must also suppress errors more strongly as the code grows."""
+    rates = [
+        SurfaceCodeMonteCarloSimulator(distance=d, decoder_cls=UnionFindDecoder)
+        .run_simulation(physical_error_rate=0.06, trials=1000, seed=42)
+        .logical_error_rate
+        for d in (3, 5, 7)
+    ]
+    assert rates[2] < rates[1] < rates[0]
+
+
 @pytest.mark.parametrize("decoder_cls", [MinimumWeightPerfectMatchingDecoder, UnionFindDecoder])
 def test_single_readout_error_is_not_a_logical_failure(
     monkeypatch: pytest.MonkeyPatch, decoder_cls: type[BaseDecoder]
