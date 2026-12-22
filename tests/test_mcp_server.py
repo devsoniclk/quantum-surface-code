@@ -322,3 +322,13 @@ def test_tools_explain_a_non_integer_distance_or_trial_count() -> None:
         qec_init_lattice(distance=5.0)
     with pytest.raises(TypeError, match="Trials must be a positive integer"):
         qec_run_simulation(distance=3, trials=5.0)
+
+
+def test_tools_name_a_negative_seed() -> None:
+    schemas = {tool["name"]: tool["inputSchema"]["properties"] for tool in list_tools()}
+    for name in ("qec_inject_noise", "qec_run_simulation"):
+        assert schemas[name]["seed"] == {"type": ["integer", "null"], "minimum": 0, "default": None}
+    with pytest.raises(ValueError, match="seed must be an integer >= 0, got -1"):
+        qec_inject_noise(distance=3, seed=-1)
+    with pytest.raises(ValueError, match="seed must be an integer >= 0, got -3"):
+        qec_run_simulation(distance=3, trials=1, seed=-3)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import numbers
 
 import numpy as np
 
@@ -33,6 +34,9 @@ class PauliNoiseModel:
             raise ValueError(f"Sum of Pauli error probabilities must be in [0, 1], got {total}")
         if not (0.0 <= p_meas <= 1.0):
             raise ValueError(f"Measurement error probability must be in [0, 1], got {p_meas}")
+        # numpy refuses a negative seed with a message that does not name it.
+        if isinstance(seed, numbers.Integral) and seed < 0:
+            raise ValueError(f"seed must be an integer >= 0, got {seed}")
 
         self.p_x = p_x
         self.p_y = p_y
