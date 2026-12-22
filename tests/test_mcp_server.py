@@ -300,3 +300,11 @@ def test_input_schema_states_the_caps() -> None:
     sim = schemas["qec_run_simulation"]["properties"]
     assert sim["distance"]["maximum"] == MAX_DISTANCE
     assert sim["trials"] == {"type": "integer", "default": 50, "minimum": 1, "maximum": MAX_TRIALS}
+
+
+def test_tools_explain_a_non_integer_distance_or_trial_count() -> None:
+    """JSON numbers such as 5.0 must fail with a message that names the parameter."""
+    with pytest.raises(TypeError, match="Code distance d must be an odd integer"):
+        qec_init_lattice(distance=5.0)
+    with pytest.raises(TypeError, match="Trials must be a positive integer"):
+        qec_run_simulation(distance=3, trials=5.0)

@@ -185,7 +185,7 @@ which the coverage flags in `pyproject.toml` resolve, because `addopts` asks for
 
 ```bash
 uv sync
-uv run pytest        # 89 tests, with the coverage report
+uv run pytest        # 98 tests, with the coverage report
 ```
 
 Without uv, install the dev extras yourself:
