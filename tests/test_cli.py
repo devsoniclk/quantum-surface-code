@@ -73,6 +73,9 @@ def test_cli_benchmark() -> None:
         (["simulate", "-n", "0"], "--trials"),
         (["simulate", "-q", "1.5"], "--meas-error-rate"),
         (["benchmark", "-n", "0"], "--trials"),
+        (["syndrome", "-s", "-1"], "--seed"),
+        (["decode", "-s", "-1"], "--seed"),
+        (["simulate", "-s", "-1"], "--seed"),
     ],
 )
 def test_cli_rejects_invalid_options_with_usage_error(args: list[str], option: str) -> None:

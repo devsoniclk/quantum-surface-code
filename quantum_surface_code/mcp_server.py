@@ -246,6 +246,7 @@ _PROBABILITY = {"minimum": 0.0, "maximum": 1.0}
 _LIMITS: dict[str, dict[str, float]] = {
     "distance": {"minimum": 3, "maximum": MAX_DISTANCE},
     "trials": {"minimum": 1, "maximum": MAX_TRIALS},
+    "seed": {"minimum": 0},
     "p_x": _PROBABILITY,
     "p_y": _PROBABILITY,
     "p_z": _PROBABILITY,

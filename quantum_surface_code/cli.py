@@ -27,6 +27,8 @@ def _validate_distance(ctx: click.Context, param: click.Parameter, value: int) -
 
 _ERROR_RATE = click.FloatRange(0.0, 1.0)
 _TRIALS = click.IntRange(min=1)
+# numpy only takes non-negative integers as a seed.
+_SEED = click.IntRange(min=0)
 
 
 @click.group()
@@ -60,7 +62,7 @@ def status(distance: int) -> None:
 @main.command()
 @click.option("--distance", "-d", default=3, callback=_validate_distance, help="Code distance d")
 @click.option("--error-rate", "-p", default=0.01, type=_ERROR_RATE, help="Physical depolarizing error rate")
-@click.option("--seed", "-s", default=None, type=int, help="Random seed")
+@click.option("--seed", "-s", default=None, type=_SEED, help="Random seed")
 def syndrome(distance: int, error_rate: float, seed: int | None) -> None:
     """Inject stochastic Pauli errors and measure stabilizer syndromes."""
     lattice = RotatedSurfaceCodeLattice(distance=distance)
@@ -91,7 +93,7 @@ def syndrome(distance: int, error_rate: float, seed: int | None) -> None:
 @click.option("--distance", "-d", default=3, callback=_validate_distance, help="Code distance d")
 @click.option("--error-rate", "-p", default=0.02, type=_ERROR_RATE, help="Physical depolarizing error rate")
 @click.option("--decoder", "-m", type=click.Choice(["mwpm", "uf"]), default="mwpm", help="Decoder algorithm")
-@click.option("--seed", "-s", default=None, type=int, help="Random seed")
+@click.option("--seed", "-s", default=None, type=_SEED, help="Random seed")
 def decode(distance: int, error_rate: float, decoder: str, seed: int | None) -> None:
     """Inject noise, measure syndrome, and execute decoding recovery."""
     lattice = RotatedSurfaceCodeLattice(distance=distance)
@@ -133,7 +135,7 @@ def decode(distance: int, error_rate: float, decoder: str, seed: int | None) -> 
 @click.option("--error-rate", "-p", default=0.01, type=_ERROR_RATE, help="Physical depolarizing error rate")
 @click.option("--trials", "-n", default=100, type=_TRIALS, help="Number of Monte Carlo trials")
 @click.option("--decoder", "-m", type=click.Choice(["mwpm", "uf"]), default="mwpm", help="Decoder algorithm")
-@click.option("--seed", "-s", default=42, type=int, help="RNG seed")
+@click.option("--seed", "-s", default=42, type=_SEED, help="RNG seed")
 @click.option(
     "--meas-error-rate",
     "-q",

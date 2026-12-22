@@ -67,3 +67,11 @@ def test_noise_model_accepts_rates_that_sum_to_one() -> None:
 
     with pytest.raises(ValueError, match="Sum of Pauli error probabilities"):
         PauliNoiseModel(p_x=0.34, p_y=0.56, p_z=0.11)
+
+
+def test_noise_model_rejects_a_negative_seed() -> None:
+    with pytest.raises(ValueError, match="seed must be an integer >= 0, got -1"):
+        PauliNoiseModel(p_x=0.1, seed=-1)
+    with pytest.raises(ValueError, match="seed must be an integer >= 0"):
+        PauliNoiseModel.depolarizing(p=0.1, seed=-7)
+    assert PauliNoiseModel(p_x=1.0, seed=0).sample_error(2) == {0: PauliOp.X, 1: PauliOp.X}
