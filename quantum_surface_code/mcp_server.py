@@ -31,6 +31,24 @@ _DECODERS: dict[str, type[BaseDecoder]] = {
 }
 
 
+# Upper bounds on what one tool call may ask for. Building the lattice grows
+# with the fourth power of the distance and a simulation runs every trial in
+# the server process, so an agent's typo must not be able to stall it.
+MAX_DISTANCE = 25
+MAX_TRIALS = 10_000
+
+
+def _check_distance(distance: int) -> int:
+    if isinstance(distance, int) and not isinstance(distance, bool) and distance > MAX_DISTANCE:
+        raise ValueError(f"distance must be at most {MAX_DISTANCE} over MCP, got {distance}")
+    return distance
+
+
+def _lattice(distance: int) -> RotatedSurfaceCodeLattice:
+    """Build the lattice for a tool call, refusing distances above ``MAX_DISTANCE``."""
+    return RotatedSurfaceCodeLattice(distance=_check_distance(distance))
+
+
 def _decoder_cls(decoder_type: str) -> type[BaseDecoder]:
     """Map a decoder name to its class, rejecting names it doesn't know."""
     key = decoder_type.lower().replace("_", "").replace("-", "")
@@ -63,7 +81,7 @@ def _checked_defects(
 
 def qec_init_lattice(distance: int = 3) -> dict[str, Any]:
     """Initialize a 2D rotated surface code lattice and return topology metadata."""
-    lattice = RotatedSurfaceCodeLattice(distance=distance)
+    lattice = _lattice(distance)
     return {
         "distance": lattice.distance,
         "num_data_qubits": lattice.num_data_qubits,
@@ -84,7 +102,7 @@ def qec_inject_noise(
     seed: int | None = None,
 ) -> dict[str, Any]:
     """Sample stochastic Pauli noise across the surface code data qubits."""
-    lattice = RotatedSurfaceCodeLattice(distance=distance)
+    lattice = _lattice(distance)
     noise_model = PauliNoiseModel(p_x=p_x, p_y=p_y, p_z=p_z, seed=seed)
     errors = noise_model.sample_error(lattice.num_data_qubits)
     return {
@@ -95,7 +113,7 @@ def qec_inject_noise(
 
 def qec_measure_syndrome(distance: int = 3, errors: dict[str, str] | None = None) -> dict[str, Any]:
     """Measure stabilizer syndrome checks given a dictionary of Pauli errors."""
-    lattice = RotatedSurfaceCodeLattice(distance=distance)
+    lattice = _lattice(distance)
     engine = SyndromeMeasurementEngine(lattice)
 
     parsed_errors: dict[int, PauliOp] = {}
@@ -134,7 +152,7 @@ def qec_decode_syndrome(
     decoder_type: str = "MWPM",
 ) -> dict[str, Any]:
     """Decode syndrome defects and calculate optimal Pauli recovery operators."""
-    lattice = RotatedSurfaceCodeLattice(distance=distance)
+    lattice = _lattice(distance)
     syndrome = SyndromePattern(
         distance=distance,
         x_defects=_checked_defects(lattice, x_defects, StabilizerType.X),
@@ -161,8 +179,12 @@ def qec_run_simulation(
     seed: int | None = None,
 ) -> dict[str, Any]:
     """Execute a Monte Carlo simulation measuring logical error suppression."""
+    if isinstance(trials, int) and trials > MAX_TRIALS:
+        raise ValueError(f"trials must be at most {MAX_TRIALS} over MCP, got {trials}")
     decoder_cls = _decoder_cls(decoder_type)
-    sim = SurfaceCodeMonteCarloSimulator(distance=distance, decoder_cls=decoder_cls)
+    sim = SurfaceCodeMonteCarloSimulator(
+        distance=_check_distance(distance), decoder_cls=decoder_cls
+    )
     res = sim.run_simulation(physical_error_rate=physical_error_rate, trials=trials, seed=seed)
     return {
         "distance": res.distance,
@@ -212,12 +234,18 @@ def _json_schema(annotation: Any) -> dict[str, Any]:
     return {}
 
 
+_LIMITS: dict[str, dict[str, int]] = {
+    "distance": {"minimum": 3, "maximum": MAX_DISTANCE},
+    "trials": {"minimum": 1, "maximum": MAX_TRIALS},
+}
+
+
 def _input_schema(func: Any) -> dict[str, Any]:
     hints = typing.get_type_hints(func)
     properties: dict[str, Any] = {}
     required: list[str] = []
     for name, param in inspect.signature(func).parameters.items():
-        prop = _json_schema(hints.get(name, Any))
+        prop = {**_json_schema(hints.get(name, Any)), **_LIMITS.get(name, {})}
         if param.default is inspect.Parameter.empty:
             required.append(name)
         else:
