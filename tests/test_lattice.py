@@ -95,3 +95,28 @@ def test_boundary_chain_flips_only_its_own_stabilizer(d: int) -> None:
         op = PauliOp.X if stab.stab_type == StabilizerType.Z else PauliOp.Z
         syndrome = engine.measure({q: op for q in chain})
         assert syndrome.x_defects + syndrome.z_defects == [stab.id], (stab.id, chain)
+
+
+@pytest.mark.parametrize("d", [3, 5, 7])
+def test_pair_chain_flips_exactly_its_two_stabilizers(d: int) -> None:
+    """The chain matching two defects must clear both and touch no other check."""
+    lattice = RotatedSurfaceCodeLattice(distance=d)
+    engine = SyndromeMeasurementEngine(lattice)
+    for stab_type, stabs, op in (
+        (StabilizerType.Z, lattice.z_stabilizers, PauliOp.X),
+        (StabilizerType.X, lattice.x_stabilizers, PauliOp.Z),
+    ):
+        for i, s1 in enumerate(stabs):
+            for s2 in stabs[i + 1 :]:
+                chain = lattice.get_shortest_qubit_path(s1.id, s2.id, stab_type)
+                syndrome = engine.measure({q: op for q in chain})
+                assert syndrome.x_defects + syndrome.z_defects == sorted([s1.id, s2.id])
+
+
+def test_pair_chain_without_a_path_is_an_error() -> None:
+    """A disconnected decoding graph must fail loudly, not return a wrong chain."""
+    lattice = RotatedSurfaceCodeLattice(distance=3)
+    s1, s2 = (s.id for s in lattice.z_stabilizers[:2])
+    lattice.z_dual_graph.remove_edges_from(list(lattice.z_dual_graph.edges(s1)))
+    with pytest.raises(RuntimeError, match="not connected"):
+        lattice.get_shortest_qubit_path(s1, s2, StabilizerType.Z)
