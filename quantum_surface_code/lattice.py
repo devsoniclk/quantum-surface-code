@@ -239,8 +239,10 @@ class RotatedSurfaceCodeLattice:
         try:
             path_nodes = nx.shortest_path(graph, source=s1_id, target=s2_id, weight="weight")
         except nx.NetworkXNoPath:
-            # Fallback to direct geometric shortest path
-            return self._geometric_qubit_chain(s1_id, s2_id)
+            raise RuntimeError(
+                f"Stabilizers {s1_id} and {s2_id} are not connected in the "
+                f"{stab_type.value} decoding graph"
+            ) from None
 
         chain: list[int] = []
         for i in range(len(path_nodes) - 1):
@@ -288,32 +290,6 @@ class RotatedSurfaceCodeLattice:
         for u, v in pairwise(best_path):
             chain.append(graph.edges[u, v]["connecting_qubits"][0])
         chain.append(boundary[best_path[-1]][0])
-        return chain
-
-    def _geometric_qubit_chain(self, s1_id: int, s2_id: int) -> list[int]:
-        """Geometric fallback to connect two defects along closest data qubits."""
-        s1 = self.stabilizers[s1_id]
-        s2 = self.stabilizers[s2_id]
-        q1 = s1.qubits[0]
-        q2 = s2.qubits[0]
-        r1, c1 = self.qubit_to_coord(q1)
-        r2, c2 = self.qubit_to_coord(q2)
-
-        chain: list[int] = []
-        curr_r, curr_c = r1, c1
-        chain.append(self.coord_to_qubit(curr_r, curr_c))
-
-        while curr_r != r2 or curr_c != c2:
-            if curr_r < r2:
-                curr_r += 1
-            elif curr_r > r2:
-                curr_r -= 1
-            elif curr_c < c2:
-                curr_c += 1
-            elif curr_c > c2:
-                curr_c -= 1
-            chain.append(self.coord_to_qubit(curr_r, curr_c))
-
         return chain
 
     def render_ascii(self) -> str:
