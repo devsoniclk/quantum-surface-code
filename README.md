@@ -150,11 +150,11 @@ When integrated into autonomous agent environments (such as OpenBot or Claude Co
 
 | Tool | Parameters | Description |
 | :--- | :--- | :--- |
-| `qec_init_lattice` | `distance: int` | Returns data qubit indices, stabilizer coordinates, and ASCII map |
-| `qec_inject_noise` | `distance: int, p_x: float, p_z: float` | Generates stochastic Pauli errors |
-| `qec_measure_syndrome` | `distance: int, errors: dict` | Measures X/Z stabilizer syndrome eigenvalues |
-| `qec_decode_syndrome` | `distance: int, x_defects: list, z_defects: list, decoder_type: str` | Decodes defects to recovery Pauli chains |
-| `qec_run_simulation` | `distance: int, physical_error_rate: float, trials: int` | Measures logical error rate $P_L$ |
+| `qec_init_lattice` | `distance: int` | Returns qubit and stabilizer counts, the logical X and Z supports, and an ASCII map |
+| `qec_inject_noise` | `distance: int, p_x: float, p_z: float, p_y: float, seed: int \| null` | Generates stochastic Pauli errors |
+| `qec_measure_syndrome` | `distance: int, errors: dict[str, str]` (qubit index to `"X"`, `"Y"`, `"Z"` or `"I"`) | Measures X/Z stabilizer syndrome eigenvalues |
+| `qec_decode_syndrome` | `distance: int, x_defects: list[int], z_defects: list[int], decoder_type: str` (`"MWPM"` or `"UnionFind"`) | Decodes defects to recovery Pauli chains |
+| `qec_run_simulation` | `distance: int, physical_error_rate: float, trials: int, decoder_type: str, seed: int \| null` | Measures logical error rate $P_L$ |
 
 To keep one call from stalling the server, the tools accept a `distance` of at most 25 and `qec_run_simulation` at most 10,000 `trials`; the input schemas state both limits. The Python API and the CLI have no such cap.
 
