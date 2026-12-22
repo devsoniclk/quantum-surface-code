@@ -31,9 +31,9 @@ _DECODERS: dict[str, type[BaseDecoder]] = {
 }
 
 
-# Upper bounds on what one tool call may ask for. Building the lattice grows
-# with the fourth power of the distance and a simulation runs every trial in
-# the server process, so an agent's typo must not be able to stall it.
+# Upper bounds on what one tool call may ask for. Decoding grows steeply with
+# the distance and a simulation runs every trial in the server process, so an
+# agent's typo must not be able to stall it.
 MAX_DISTANCE = 25
 MAX_TRIALS = 10_000
 
