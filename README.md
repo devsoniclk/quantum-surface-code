@@ -5,7 +5,7 @@
 [![CI](https://github.com/devsoniclk/quantum-surface-code/actions/workflows/ci.yml/badge.svg)](https://github.com/devsoniclk/quantum-surface-code/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
-[![Coverage](https://img.shields.io/badge/coverage-92%25-brightgreen.svg)](tests/)
+[![Coverage](https://img.shields.io/badge/coverage-97%25-brightgreen.svg)](tests/)
 
 ---
 
@@ -170,7 +170,7 @@ To keep one call from stalling the server, the tools accept a `distance` of at m
 | **Built-in MCP Agent Server** | ✓ | — | — |
 | **Interactive Terminal CLI & Visualizer** | ✓ | — | — |
 | **Pure Python / Zero C++ Compilation** | ✓ | — | ✓ |
-| **Automated Test Coverage** | ✓ (92%) | ✓ | — |
+| **Automated Test Coverage** | ✓ (97%) | ✓ | — |
 
 ---
 
@@ -182,7 +182,7 @@ which the coverage flags in `pyproject.toml` resolve, because `addopts` asks for
 
 ```bash
 uv sync
-uv run pytest        # 48 tests, with the coverage report
+uv run pytest        # 85 tests, with the coverage report
 ```
 
 Without uv, install the dev extras yourself:
